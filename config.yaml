@@ -1,0 +1,51 @@
+# ==============================================================================
+# PRODUCT OS - CENTRAL PROJECT CONFIGURATION
+# Bảng điều khiển trung tâm cho Hệ điều hành Sản phẩm & Tăng trưởng
+# ==============================================================================
+
+project:
+  name: "Universal Product Platform"
+  domain: "general_tech"
+  description: "Hệ điều hành Sản phẩm và Kho Tri thức Chiến lược tăng trưởng"
+  version: "1.0.0"
+
+# Chỉ số mục tiêu tối thượng của tổ chức (North Star Metric)
+metrics:
+  north_star:
+    name: "Người dùng hoạt động tạo giá trị hàng tháng (Active Value Users)"
+    target_annual: 500000
+    current_baseline: 120000
+  secondary_metrics:
+    - "Tỷ lệ chuyển đổi phễu chính (Core Funnel CVR)"
+    - "Lưu lượng truy cập tự nhiên (Non-Paid Traffic)"
+    - "Tỷ lệ giữ chân người dùng sau 30 ngày (D30 Retention)"
+
+# Định nghĩa các bước trong phễu chuyển đổi cốt lõi (Core Conversion Funnel)
+funnel_stages:
+  stage_1:
+    name: "Khách ghé thăm (Visits / Impressions)"
+    metric: "visits"
+  stage_2:
+    name: "Tương tác sâu / Trải nghiệm thử (Engaged Users)"
+    metric: "engagements"
+  stage_3:
+    name: "Chuyển đổi hành động chính (Conversions / Signups)"
+    metric: "conversions"
+  stage_4:
+    name: "Tạo giá trị / Doanh thu (Active / Revenue)"
+    metric: "value_events"
+
+# Cấu hình Trợ lý AI Product Manager (Klaus)
+ai_pm:
+  name: "Klaus"
+  role: "AI Product Manager & Critical Reviewer"
+  mandate: "Phản biện độc lập, bảo vệ mục tiêu kinh doanh, ngăn chặn bẫy số liệu ảo"
+  style: "Ngắn gọn, đanh thép, mô tả bằng hành vi thực tế, luôn kèm bộ ba Evidence"
+  evidence_triad_required: true
+
+# Ranh giới kiểm soát chất lượng (Quality Gates)
+quality_gates:
+  enforce_three_tier_thinking: true # What -> So What -> Now What
+  enforce_no_naked_numbers: true    # Mọi số liệu phải có điểm so sánh
+  enforce_clean_vocabulary: true    # Khử văn mẫu AI và từ ngữ thổi phồng
+  prohibit_en_em_dash: true         # Tuyệt đối không dùng En/Em Dash
