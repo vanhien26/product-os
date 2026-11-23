@@ -1,0 +1,60 @@
+# GA4 EVENT MAP - map feature funnel -> event/metric GA4
+#
+# Copy file này thành ga4_event_map.yaml rồi điền cho dự án của bạn.
+# ingest_ga4_api.py đọc file này để biết mỗi bước funnel lấy số từ đâu.
+#
+# Cấu trúc mỗi step:
+#   kind: metric  -> dùng metric chuẩn GA4 (sessions, engagedSessions, keyEvents...)
+#   kind: event   -> đếm eventCount của 1 event cụ thể (eventName trong GTM/GA4)
+#
+# Quy tắc (xem funnel.md):
+#   - visits       : mẫu số CVR, nên là metric chuẩn (sessions / screenPageViews)
+#   - engagements  : tương tác có ý nghĩa (engagedSessions hoặc event trung gian)
+#   - conversions  : key event chính (sign_up, lead_submit, purchase...)
+#   - value_events : event giá trị cuối phễu (purchase, subscription...)
+#
+# revenue_metric: metric GA4 dùng cho cột revenue_vnd (mặc định purchaseRevenue).
+#   GA4 trả theo currency của property - đối chiếu đơn vị với schema trước khi dùng.
+
+revenue_metric: "purchaseRevenue"
+
+features:
+  - feature_id: "feat_pricing"
+    feature_name: "Bảng giá"
+    category: "pricing"
+    zone: "transformation"
+    status: "active"
+    revenue: true
+    steps:
+      visits:
+        kind: metric
+        value: "sessions"
+      engagements:
+        kind: metric
+        value: "engagedSessions"
+      conversions:
+        kind: event
+        value: "pricing_plan_selected"
+      value_events:
+        kind: event
+        value: "purchase"
+
+  - feature_id: "feat_onboarding"
+    feature_name: "Luồng đăng ký"
+    category: "onboarding"
+    zone: "foundation"
+    status: "active"
+    revenue: false
+    steps:
+      visits:
+        kind: metric
+        value: "sessions"
+      engagements:
+        kind: event
+        value: "onboarding_step_completed"
+      conversions:
+        kind: event
+        value: "sign_up"
+      value_events:
+        kind: metric
+        value: "keyEvents"

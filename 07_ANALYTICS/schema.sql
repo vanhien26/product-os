@@ -1,44 +1,79 @@
 -- ==============================================================================
--- UNIVERSAL PRODUCT OS: ANALYTICAL DATA MART SCHEMA (SQLITE)
+-- PRODUCT OS: ANALYTICAL DATA MART SCHEMA (SQLITE) - DOMAIN AGNOSTIC
 -- ==============================================================================
 
--- 1. Bảng danh mục tính năng / sản phẩm
+-- 0. Bảng meta: chế độ dataset (empty | sample | real) - chống lẫn dữ liệu mẫu với dữ liệu thật
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+-- 1. Bảng danh mục tính năng / sản phẩm / use case
 CREATE TABLE IF NOT EXISTS dim_features (
     feature_id TEXT PRIMARY KEY,
     feature_name TEXT NOT NULL,
-    category TEXT NOT NULL,          -- e.g. 'onboarding', 'checkout', 'utility', 'retention'
+    category TEXT NOT NULL,          -- ví dụ: 'onboarding', 'checkout', 'utility', 'retention'
     zone TEXT NOT NULL,              -- 'foundation', 'transformation', 'incubation', 'harvest'
     status TEXT NOT NULL,            -- 'active', 'testing', 'deprecated'
     created_at DATE NOT NULL
 );
 
--- 2. Bảng số liệu phễu chuyển đổi hàng ngày
+-- 2. Bảng số liệu phễu chuyển đổi hàng ngày (4 bước chuẩn)
 CREATE TABLE IF NOT EXISTS fact_funnel_daily (
     date DATE NOT NULL,
     feature_id TEXT NOT NULL,
-    step_1_visits INTEGER DEFAULT 0,         -- Khách ghé thăm / lượt xem
-    step_2_engagements INTEGER DEFAULT 0,    -- Tương tác sâu / bấm dùng thử
-    step_3_conversions INTEGER DEFAULT 0,    -- Đăng ký thành công / hoàn tất bước chính
-    step_4_value_events INTEGER DEFAULT 0,   -- Phát sinh giao dịch / tạo doanh thu
-    revenue_vnd REAL DEFAULT 0,              -- Doanh thu phát sinh (nếu có)
+    step_1_visits INTEGER DEFAULT 0,         -- Lượt tiếp cận / hiển thị
+    step_2_engagements INTEGER DEFAULT 0,    -- Tương tác sâu / trải nghiệm thử
+    step_3_conversions INTEGER DEFAULT 0,    -- Hoàn tất hành động chuyển đổi chính
+    step_4_value_events INTEGER DEFAULT 0,   -- Phát sinh giá trị / giao dịch / doanh thu
+    revenue_vnd REAL DEFAULT 0,              -- Doanh thu (đơn vị tiền tệ của dự án, đổi tên nếu cần)
     PRIMARY KEY (date, feature_id),
     FOREIGN KEY (feature_id) REFERENCES dim_features(feature_id)
 );
 
--- 3. Bảng nhu cầu tìm kiếm và từ khóa thị trường
+-- 3. Bảng nhu cầu thị trường / từ khóa / search demand (dùng cho SEO, ASO, marketplace...)
 CREATE TABLE IF NOT EXISTS dim_search_demand (
     keyword TEXT PRIMARY KEY,
     feature_id TEXT,
     monthly_search_volume INTEGER DEFAULT 0,
     current_rank INTEGER DEFAULT 0,
     target_rank INTEGER DEFAULT 1,
-    intent TEXT NOT NULL,            -- 'informational', 'navigational', 'transactional'
+    intent TEXT NOT NULL,            -- 'informational', 'navigational', 'transactional', 'commercial'
     FOREIGN KEY (feature_id) REFERENCES dim_features(feature_id)
 );
 
--- 4. View tính toán tỷ lệ chuyển đổi tự động
+-- 3b. Bảng số liệu search demand hàng ngày (Google Search Console export)
+-- Dành cho dự án web có organic search; adapter: packs/web-analytics/ingest_gsc_csv.py
+CREATE TABLE IF NOT EXISTS fact_search_daily (
+    date DATE NOT NULL,
+    keyword TEXT NOT NULL,
+    clicks INTEGER DEFAULT 0,
+    impressions INTEGER DEFAULT 0,
+    ctr REAL DEFAULT 0,               -- click-through rate (0-1 hoặc % tùy nguồn, ghi rõ trong adapter)
+    position REAL DEFAULT 0,          -- thứ hạng trung bình
+    page TEXT DEFAULT '',             -- URL landing tương ứng (nếu nguồn có)
+    PRIMARY KEY (date, keyword, page)
+);
+
+-- 4. Sổ cái đối soát quyết định closed-loop (track_decisions.py quản lý)
+CREATE TABLE IF NOT EXISTS decision_audit_trail (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    logged_at TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    decision_name TEXT NOT NULL,
+    metric_name TEXT NOT NULL,
+    metric_sql TEXT DEFAULT '',
+    baseline_val REAL NOT NULL,
+    target_val REAL NOT NULL,
+    actual_val REAL DEFAULT NULL,
+    review_date TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'IN_PROGRESS',
+    notes TEXT DEFAULT ''
+);
+
+-- 5. View tính toán tỷ lệ chuyển đổi tự động
 CREATE VIEW IF NOT EXISTS v_funnel_performance AS
-SELECT 
+SELECT
     f.feature_id,
     f.feature_name,
     f.category,

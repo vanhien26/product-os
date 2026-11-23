@@ -14,8 +14,8 @@ Trả lời các câu hỏi về tăng trưởng kinh doanh bằng phân tích s
 
 1. **Đọc nguyên tắc tăng trưởng:** `00_HARNESS_CORE/GROWTH_PRINCIPLES.md`.
 2. **Chạy công cụ phân tích số liệu:**
-   - Xem phễu chuyển đổi: `python scripts/query_analytics.py --summary`
-   - Tính điểm ưu tiên tính năng: `python scripts/prioritize_initiatives.py`
+   - Xem phễu chuyển đổi: `./.venv/bin/python scripts/query_analytics.py --summary`
+   - Tính điểm ưu tiên tính năng: `./.venv/bin/python scripts/prioritize_initiatives.py`
 3. **Cấu trúc câu trả lời 3 tầng:**
    - Action Title: 1 câu kết luận trực diện.
    - What: Số liệu sạch kèm điểm so sánh.

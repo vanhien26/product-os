@@ -1,41 +1,82 @@
 # ==============================================================================
-# PRODUCT OS - CENTRAL PROJECT CONFIGURATION
-# Bảng điều khiển trung tâm cho Hệ điều hành Sản phẩm & Tăng trưởng
+# PRODUCT OS - PROJECT MANIFEST (template)
+# File này chứa token {{...}} - điền bằng: ./.venv/bin/python scripts/init_project.py
+# hoặc sửa tay. Sau khi điền, file vẫn là YAML hợp lệ.
 # ==============================================================================
 
 project:
-  name: "Universal Product Platform"
-  domain: "general_tech"
-  description: "Hệ điều hành Sản phẩm và Kho Tri thức Chiến lược tăng trưởng"
+  name: "{{PROJECT_NAME}}"
+  domain: "{{PROJECT_DOMAIN}}"
+  description: "{{PROJECT_DESCRIPTION}}"
   version: "1.0.0"
+  owner: "{{PROJECT_OWNER}}"
 
-# Chỉ số mục tiêu tối thượng của tổ chức (North Star Metric)
+# Vị trí domain pack (tùy chọn). Domain pack chứa glossary, funnel riêng, data adapter.
+# Với dự án web: dùng pack baseline "packs/web-analytics" (GA4 + GSC + GTM).
+# Xem packs/web-analytics/README.md và _template_pack/README.md để biết cấu trúc.
+domain_pack: "{{DOMAIN_PACK}}"
+
+# Chỉ số mục tiêu tối thượng (North Star Metric)
 metrics:
   north_star:
-    name: "Người dùng hoạt động tạo giá trị hàng tháng (Active Value Users)"
-    target_annual: 500000
-    current_baseline: 120000
+    name: "{{NORTH_STAR_NAME}}"
+    target_annual: "{{NORTH_STAR_TARGET}}"
+    current_baseline: "{{NORTH_STAR_BASELINE}}"
   secondary_metrics:
-    - "Tỷ lệ chuyển đổi phễu chính (Core Funnel CVR)"
-    - "Lưu lượng truy cập tự nhiên (Non-Paid Traffic)"
-    - "Tỷ lệ giữ chân người dùng sau 30 ngày (D30 Retention)"
+    - "{{SECONDARY_METRIC_1}}"
+    - "{{SECONDARY_METRIC_2}}"
 
-# Định nghĩa các bước trong phễu chuyển đổi cốt lõi (Core Conversion Funnel)
+# Định nghĩa các bước trong phễu chuyển đổi cốt lõi.
+# LƯU Ý: schema.sql hiện hỗ trợ cố định 4 bước (step_1..step_4).
+# Funnel tùy biến sâu hơn cần mở rộng schema trong 07_ANALYTICS/schema.sql.
 funnel_stages:
   stage_1:
-    name: "Khách ghé thăm (Visits / Impressions)"
+    name: "{{FUNNEL_STAGE_1}}"
     metric: "visits"
   stage_2:
-    name: "Tương tác sâu / Trải nghiệm thử (Engaged Users)"
+    name: "{{FUNNEL_STAGE_2}}"
     metric: "engagements"
   stage_3:
-    name: "Chuyển đổi hành động chính (Conversions / Signups)"
+    name: "{{FUNNEL_STAGE_3}}"
     metric: "conversions"
   stage_4:
-    name: "Tạo giá trị / Doanh thu (Active / Revenue)"
+    name: "{{FUNNEL_STAGE_4}}"
     metric: "value_events"
 
-# Cấu hình Trợ lý AI Product Manager (Klaus)
+# Nguồn dữ liệu (data sources) - khai báo để agent biết ingest từ đâu.
+# Với dự án web, stack chuẩn là GA4 + GSC + GTM (xem packs/web-analytics/).
+# Mỗi dự án tự viết adapter trong scripts/ hoặc packs/<domain>/.
+data_sources:
+  analytics_db: "07_ANALYTICS/data/analytics.sqlite"
+  # --- Web stack chuẩn (GA4 / GSC / GTM) ---
+  ga4:
+    enabled: "{{GA4_ENABLED}}"
+    property_id: "{{GA4_PROPERTY_ID}}"   # GA4 Property ID (số, không gồm 'G-')
+    ingest_method: "{{GA4_INGEST_METHOD}}"  # api | csv_export | none
+    api_adapter: "packs/web-analytics/ingest_ga4_api.py"
+    csv_adapter: "packs/web-analytics/ingest_ga4_csv.py"
+    event_map: "packs/web-analytics/ga4_event_map.yaml"  # copy từ ga4_event_map.example.yaml
+    credentials_env: "GA4_CREDENTIALS_PATH"  # hoặc GOOGLE_APPLICATION_CREDENTIALS
+    target_table: "fact_funnel_daily"
+  gsc:
+    enabled: "{{GSC_ENABLED}}"
+    site_url: "{{GSC_SITE_URL}}"         # sc-domain:... hoặc https://...
+    ingest_method: "{{GSC_INGEST_METHOD}}"  # api | csv_export | none
+    api_adapter: "packs/web-analytics/ingest_gsc_api.py"
+    csv_adapter: "packs/web-analytics/ingest_gsc_csv.py"
+    credentials_env: "GSC_CREDENTIALS_PATH"   # hoặc GOOGLE_APPLICATION_CREDENTIALS
+    target_table: "fact_search_daily"
+  gtm:
+    enabled: "{{GTM_ENABLED}}"
+    container_id: "{{GTM_CONTAINER_ID}}"   # GTM-XXXXXX - SSOT định nghĩa event schema
+    role: "event_dictionary"               # GTM định nghĩa event -> GA4 nhận -> adapter ingest
+  # Ví dụ nguồn khác:
+  # - name: "product_analytics"
+  #   type: "posthog|mixpanel|internal_db|manual_csv"
+  #   adapter: "packs/myapp/ingest_events.py"
+  #   target_table: "fact_funnel_daily"
+
+# Trợ lý AI Product Manager (Klaus)
 ai_pm:
   name: "Klaus"
   role: "AI Product Manager & Critical Reviewer"
@@ -49,3 +90,4 @@ quality_gates:
   enforce_no_naked_numbers: true    # Mọi số liệu phải có điểm so sánh
   enforce_clean_vocabulary: true    # Khử văn mẫu AI và từ ngữ thổi phồng
   prohibit_en_em_dash: true         # Tuyệt đối không dùng En/Em Dash
+  require_evidence_validation: true # Deliverable có số liệu phải qua validate_evidence.py

@@ -1,0 +1,86 @@
+version: 1
+runtime: ./.venv/bin/python
+capabilities:
+  query_analytics:
+    purpose: Truy vấn Data Mart phễu chuyển đổi, hiệu suất tính năng và từ khóa
+    entrypoint: scripts/query_analytics.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+    sources:
+      - 07_ANALYTICS/data/analytics.sqlite
+
+  prioritize_initiatives:
+    purpose: Chấm điểm ưu tiên sáng kiến theo mô hình RICE
+    entrypoint: scripts/prioritize_initiatives.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+    sources:
+      - 08_DECISION_LOG/incubator_backlog.md
+      - 08_DECISION_LOG/initiatives.json
+
+  evaluate_ab_test:
+    purpose: Đánh giá ý nghĩa thống kê A/B test (Z-test, p-value)
+    entrypoint: scripts/lib/ab_test_evaluator.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+
+  track_decisions:
+    purpose: Ghi nhận và đối soát closed-loop quyết định chiến lược với số liệu Data Mart
+    entrypoint: scripts/track_decisions.py
+    read_only: false
+    requires_approval: true
+    external_write: false
+    verification:
+      - Kiểm tra decision_audit_trail trong analytics.sqlite
+      - Đối chiếu baseline, target và actual
+
+  validate_evidence:
+    purpose: Kiểm chứng claim, nguồn, độ mới và conflict trước khi trả lời
+    entrypoint: scripts/validate_evidence.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+    output_contract:
+      - source_status
+      - freshness_status
+      - conflict_status
+
+  check_knowledge_freshness:
+    purpose: Giám sát độ mới nguồn tri thức theo knowledge_registry.yaml
+    entrypoint: scripts/check_knowledge_freshness.py
+    read_only: false
+    requires_approval: false
+    external_write: false
+    verification:
+      - Đối chiếu data_as_of với ngày tham chiếu
+      - Báo cáo file stale hoặc missing
+
+  check_knowledge_conflicts:
+    purpose: Phát hiện link nội bộ gãy và file được tham chiếu nhưng không tồn tại
+    entrypoint: scripts/check_knowledge_conflicts.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+
+  guard_vocabulary:
+    purpose: Chặn từ ngữ cấm, En/Em Dash, nhãn priority trong tài liệu Markdown
+    entrypoint: scripts/guard_vocabulary.py
+    read_only: false
+    requires_approval: false
+    external_write: false
+    verification:
+      - Chạy --staged trước commit nếu hook chưa cài
+
+  llm_client:
+    purpose: Gọi LLM qua route trong model_routing.yaml (fallback chain + usage log)
+    entrypoint: scripts/llm_client.py
+    read_only: false
+    requires_approval: true
+    external_write: true
+    verification:
+      - Route phải tồn tại trong 00_HARNESS_CORE/model_routing.yaml
+      - Credentials chỉ qua env vars, không hardcode
+      - Kiểm tra eval_status của route trước khi dùng cho deliverable

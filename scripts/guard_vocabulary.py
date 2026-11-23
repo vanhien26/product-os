@@ -3,7 +3,7 @@
 """
 scripts/guard_vocabulary.py
 ---------------------------
-Bộ lọc và bảo vệ từ ngữ chuẩn mực (Strict Vocabulary Guard SSOT) cho MoMo Web Platform.
+Bộ lọc và bảo vệ từ ngữ chuẩn mực (Strict Vocabulary Guard SSOT) cho Product OS.
 Ngăn chặn và cảnh báo các từ ngữ sượng, AI buzzwords, En-dash/Em-dash, Priority tags (P0-P3),
 và các thuật ngữ không chuẩn mực trong tài liệu PRD, BRD, Report và Markdown mới hoặc đang cập nhật.
 
@@ -27,24 +27,22 @@ from typing import List, Tuple, Dict, Any, Optional
 
 # Danh sách file / thư mục ngoại lệ (chứa danh mục từ điển để tra cứu hoặc mã nguồn hệ thống)
 IGNORE_FILES = {
-    "momo-reporting-glossary.md",
+    "glossary.md",
     "guard_vocabulary.py",
     "AGENTS.md",
-    "SKILL_VIET_BAO_CAO_TUAN_CHO_AGENT.md",
-    "web-platform-engineer-weekly-report.md",
     "SKILL.md",
+    "knowledge_registry.yaml",
 }
 
 IGNORE_DIRS = {
     ".git",
     ".venv",
     "node_modules",
-    ".gemini",
     "graphify-out",
     "archive",
     "scratch",
     "_archive",
-    "frontend-slides",  # skill bên thứ ba (vendored, có LICENSE riêng)
+    "packs",  # domain pack có glossary riêng, rule domain-specific tự quản
 }
 
 # Định nghĩa các quy tắc kiểm tra (Rules)
@@ -96,7 +94,7 @@ RULES = [
         "pattern": r"(?i)\btrạm\s+(tải\s+app|chuyển\s+đổi)\b",
         "flags": 0,
         "desc": "Từ 'trạm tải app / trạm chuyển đổi' nghe như trạm xăng/bến xe",
-        "replacement": "Trang Tải Ứng Dụng (App Download Page / momo.vn/tai-app) hoặc Cổng chuyển đổi tập trung",
+        "replacement": "Trang đích chuyển đổi (Landing Page / Download Page) hoặc điểm chạm chuyển đổi tập trung",
         "auto_fix": "Trang Tải Ứng Dụng",
     },
     {
@@ -295,9 +293,9 @@ RULES = [
         "id": "GOI_QUA_TAN_THU",
         "pattern": r"(?i)\b((gói\s+)?quà\s+(tặng\s+)?tân\s+thủ|tân\s+thủ)\b",
         "flags": 0,
-        "desc": "Từ 'gói quà tân thủ / quà tân thủ / tân thủ' bị cấm (từ lóng game), thay bằng 'Gói quà CHAOMOMO' hoặc 'người dùng mới'",
-        "replacement": "Gói quà CHAOMOMO (cho gói quà) hoặc người dùng mới (cho user)",
-        "auto_fix": "Gói quà CHAOMOMO",
+        "desc": "Từ 'gói quà tân thủ / quà tân thủ / tân thủ' bị cấm (từ lóng game), thay bằng 'gói quà người dùng mới' hoặc 'người dùng mới'",
+        "replacement": "Gói quà người dùng mới (cho gói quà) hoặc người dùng mới (cho user)",
+        "auto_fix": "Gói quà người dùng mới",
     },
     {
         "id": "MA_TRAN_LAM_DUNG",
@@ -402,14 +400,10 @@ RULES = [
 ]
 
 
-# Các file dùng P1-P4 làm mã trụ cột MoSpark (P1 Tài chính & Tín dụng, P2 Bảo hiểm, P3 Dịch vụ Công & Tiện ích,
-# P4 Đời sống & Merchant). Đây là định danh Pillar, không phải nhãn ưu tiên.
-PILLAR_CODE_FILES = {
-    "01_STRATEGIC_PLAN/product-lead.md",
-    "03_SKILLS/mospark-glossary.md",
-    "04_MOSPARK_PLATFORM/mospark_master.md",
-    "04_MOSPARK_PLATFORM/mospark_microsite_management.md",
-}
+# Domain pack có thể dùng P1-P4... làm mã định danh (Pillar, Phase, hạng mục).
+# Khai báo đường dẫn file tương đối được miễn rule PRIORITY_TAG tại đây,
+# hoặc thêm cơ chế đọc từ config.yaml khi cần.
+PILLAR_CODE_FILES: set = set()
 
 class VocabularyGuard:
     def __init__(self, workspace_root: Optional[Path] = None):
@@ -472,10 +466,10 @@ class VocabularyGuard:
                     # Ngoại lệ hợp lý: ký tự được trích dẫn trong backtick (`–`) để định nghĩa luật,
                     # hoặc nằm bên trong một URL. Không bỏ qua cả dòng chỉ vì dòng có chứa link.
                     if rule["id"] == "PRIORITY_TAG":
-                        # Mã giai đoạn / điều kiện / Pillar (P1-P4 trụ cột MoSpark) là định danh, không phải nhãn ưu tiên
+                        # Mã giai đoạn / điều kiện / Pillar (P1-P4...) là định danh, không phải nhãn ưu tiên
                         if re.search(r"(?i)(giai\s+đoạn|phase|pre-condition|pillar|trụ\s+cột)\s*$", line[: match.start()]):
                             continue
-                        # File MoSpark dùng P1-P4 làm mã 4 trụ cột (Pillar). P0 vẫn bị chặn vì không phải mã Pillar.
+                        # File thuộc PILLAR_CODE_FILES dùng P1-P4 làm mã định danh. P0 vẫn bị chặn.
                         if rel_path in PILLAR_CODE_FILES and matched_text.upper() in ("P1", "P2", "P3"):
                             continue
                     if rule["id"] == "EN_EM_DASH":
@@ -565,7 +559,7 @@ class VocabularyGuard:
         """Cài đặt pre-commit hook vào .git/hooks/pre-commit."""
         hook_path = self.workspace_root / ".git" / "hooks" / "pre-commit"
         hook_content = """#!/usr/bin/env bash
-# MoMo Web Platform - Pre-commit Strict Vocabulary Guard Hook
+# Product OS - Pre-commit Strict Vocabulary Guard Hook
 PYTHON="./.venv/bin/python"
 if [ ! -f "$PYTHON" ]; then
     PYTHON="python3"
@@ -621,7 +615,7 @@ exit 0
         return total_fixed
 
 def main():
-    parser = argparse.ArgumentParser(description="Strict Vocabulary Guard for MoMo Web Platform")
+    parser = argparse.ArgumentParser(description="Strict Vocabulary Guard for Product OS")
     parser.add_argument("--staged", action="store_true", help="Kiểm tra các file đang staged trong git")
     parser.add_argument("--changed", action="store_true", help="Kiểm tra các file đang sửa đổi trong git")
     parser.add_argument("--install-hook", action="store_true", help="Cài đặt git pre-commit hook")
@@ -662,9 +656,12 @@ def main():
                     if not guard.is_ignored(p):
                         files_to_check.append(p)
     else:
-        # Mặc định quét các thư mục trọng yếu nếu không truyền tham số: 05_HUBS, 06_USE_CASE_MOMO, 07_REPORTS, 09_PRD
-        target_dirs = ["05_HUBS", "06_USE_CASE_MOMO", "07_REPORTS", "09_PRD", "01_STRATEGIC_PLAN"]
-        files_to_check = guard.scan_directories(target_dirs)
+        # Mặc định: quét toàn bộ file markdown được git theo dõi
+        files_to_check = guard.get_all_tracked_files()
+        if not files_to_check:
+            files_to_check = guard.scan_directories(
+                ["00_HARNESS_CORE", "01_STRATEGIC_PLAN", "02_FRAMEWORKS",
+                 "06_PRD_SPECS", "08_DECISION_LOG"])
 
     if args.fix:
         print(f"🚀 Bắt đầu tự động sửa {len(files_to_check)} files...")

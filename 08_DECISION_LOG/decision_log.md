@@ -1,6 +1,20 @@
-# SỔ CÁI QUYẾT ĐỊNH CHIẾN LƯỢC & KIẾN TRÚC (DECISION LOG SSOT)
+# SỔ CÁI QUYẾT ĐỊNH CHIẾN LƯỢC & KIẾN TRÚC (DECISION LOG)
 
 > Tài liệu này ghi lại các quyết định rẽ nhánh chiến lược và kiến trúc hệ thống quan trọng. Giúp đội ngũ hiểu rõ bối cảnh (Context) và lý do chọn phương án A, từ bỏ phương án B.
+
+## RANH GIỚI VỚI DECISION AUDIT TRAIL (SSOT PHÂN VAI)
+
+Hệ thống có 2 lớp ghi quyết định, phân vai rõ ràng - KHÔNG trùng lặp:
+
+| Lớp | Nơi lưu | Vai trò | Ai ghi |
+|---|---|---|---|
+| **Narrative log** (file này) | `decision_log.md` | Bối cảnh, rationale, đánh đổi của MỌI quyết định chiến lược/kiến trúc | Ghi tay khi chốt quyết định |
+| **Audit trail** (định lượng) | `decision_audit_trail` trong `analytics.sqlite` | Đối soát outcome sau 14-30 ngày cho quyết định CÓ chỉ số đo được | `scripts/track_decisions.py --add` |
+
+**Quy tắc bắt buộc:**
+- Quyết định có metric đo được (CVR, retention, revenue...) phải ghi CẢ HAI nơi: narrative đầy đủ ở file này + `--add` vào audit trail để closed-loop.
+- Quyết định thuần định tính (kiến trúc, quy trình, không có chỉ số) chỉ cần file này.
+- Tra cứu trạng thái đối soát: `./.venv/bin/python scripts/track_decisions.py --list` / `--audit`.
 
 ---
 

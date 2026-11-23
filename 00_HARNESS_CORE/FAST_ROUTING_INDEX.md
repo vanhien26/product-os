@@ -1,18 +1,50 @@
 # FAST ROUTING INDEX (BẢNG ĐỊNH TUYẾN TRA CỨU NHANH)
 
-Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra cứu theo bảng chỉ mục này để nạp đúng file đích duy nhất:
+Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra cứu theo bảng chỉ mục này để nạp đúng file đích duy nhất.
+
+## Định tuyến tri thức (Knowledge Routing)
 
 | Chủ đề / Ý định tra cứu | File SSOT đích | Mục đích & Cách xử lý |
 |---|---|---|
+| **Instantiate dự án mới (intake)** | `ONBOARDING.md` + `scripts/init_project.py` | Checklist 6 bước; script hỏi đủ thông tin project + credentials. |
 | **Tổng quan toàn bộ hệ thống** | `CODEBASE_MANIFEST.md` | Điểm bắt đầu để nắm toàn cảnh dự án. |
+| **Cấu hình dự án, nguồn data, domain pack** | `config.yaml` | Project Manifest - file duy nhất cần điền khi instantiate. |
 | **Quy tắc tư duy, Viết tài liệu** | `00_HARNESS_CORE/THINKING_PROTOCOL.md` | Cấu trúc What -> So What -> Now What. |
 | **Hợp đồng bằng chứng, Kiểm tra số** | `00_HARNESS_CORE/EVIDENCE_CONTRACT.md` | Phân tầng Fact, Inference, Recommendation. |
-| **Mục tiêu năm, OKRs, Chiến lược** | `01_STRATEGIC_PLAN/STRATEGY_2027.md` | Bản kế hoạch mục tiêu và phân bổ chỉ số. |
-| **Khung tư duy sản phẩm (JTBD, 4 Zones)**| `02_FRAMEWORKS/` | Áp dụng khung tư duy phù hợp với bài toán. |
-| **Soạn thảo hoặc Review PRD tính năng** | `06_PRD_SPECS/PRD_MASTER_TEMPLATE.md` | Mẫu tài liệu đặc tả tính năng 7 phần chuẩn. |
-| **Truy vấn số liệu phễu chuyển đổi** | `07_ANALYTICS/data/analytics.sqlite` | Chạy script `scripts/query_analytics.py`. |
-| **Sổ cái quyết định (Tại sao làm A bỏ B)**| `08_DECISION_LOG/decision_log.md` | Tra cứu lịch sử rẽ nhánh chiến lược. |
-| **Sổ cái ươm mầm sáng kiến độc lạ** | `08_DECISION_LOG/incubator_backlog.md` | Danh mục ý tưởng thử nghiệm đột phá. |
-| **Phản biện AI Product Manager (Klaus)**| `.agents/rules/klaus_pm.md` | Kích hoạt bộ ba Evidence kiểm chứng. |
-| **Tính điểm ưu tiên RICE / ICE** | `scripts/prioritize_initiatives.py` | Chạy script xếp hạng ưu tiên sáng kiến. |
-| **Đánh giá ý nghĩa thống kê A/B Test** | `scripts/lib/ab_test_evaluator.py` | Tính toán cỡ mẫu, p-value, tỷ lệ thắng. |
+| **Quyền hạn & giới hạn agent** | `00_HARNESS_CORE/AGENT_OPERATING_CONTRACT.md` | Agent được làm gì, không được làm gì. |
+| **Định dạng output chuẩn của agent** | `00_HARNESS_CORE/AGENT_OUTPUT_CONTRACT.md` | Format báo cáo, evidence JSON, deliverable. |
+| **Ranh giới an toàn của agent** | `00_HARNESS_CORE/AGENT_SAFETY_CONTRACT.yaml` | Write boundary, secret policy, sync boundary. |
+| **Registry tri thức & độ mới** | `00_HARNESS_CORE/knowledge_registry.yaml` | Danh mục nguồn tri thức, last_reviewed, owner. |
+| **Nhật ký cập nhật tri thức** | `00_HARNESS_CORE/KNOWLEDGE_LOG.md` | Lịch sử thay đổi knowledge base. |
+| **Mục tiêu, OKRs, Chiến lược** | `01_STRATEGIC_PLAN/STRATEGY_TEMPLATE.md` | Template - copy thành STRATEGY_<NĂM>.md khi instantiate. |
+| **Khung tư duy sản phẩm** | `02_FRAMEWORKS/` | JTBD, First Principles, 4 Zones, Critical Thinking. |
+| **Chuẩn trình bày báo cáo** | `03_SKILLS/reporting-guidelines.md` | Format 3 tầng, cấm từ, tag [D][R][F]. |
+| **Tài liệu theo mảng sản phẩm** | `05_DOMAINS/` | Slot domain con; hoặc tách thành packs/. |
+| **Soạn thảo hoặc Review PRD** | `06_PRD_SPECS/PRD_MASTER_TEMPLATE.md` | Mẫu đặc tả tính năng 7 phần chuẩn. |
+| **Sổ cái quyết định** | `08_DECISION_LOG/decision_log.md` | Tra cứu lịch sử rẽ nhánh chiến lược. |
+| **Sổ cái ươm mầm sáng kiến** | `08_DECISION_LOG/incubator_backlog.md` | Danh mục ý tưởng thử nghiệm. |
+| **Phản biện AI Product Manager (Klaus)** | `.agents/rules/klaus_pm.md` | Kích hoạt bộ ba Evidence kiểm chứng. |
+| **Domain pack mẫu (glossary, adapter)** | `_template_pack/` | Copy thành packs/<domain>/ cho dự án mới. |
+| **Web analytics stack (GA4/GSC/GTM)** | `packs/web-analytics/README.md` | Pack baseline cho dự án web: glossary, funnel map, ingest CSV. |
+| **Nạp dữ liệu GA4 vào funnel (API)** | `packs/web-analytics/ingest_ga4_api.py` | GA4 Data API + event map -> `fact_funnel_daily`. Env: GA4_PROPERTY_ID, GA4_CREDENTIALS_PATH. |
+| **Nạp dữ liệu GA4 vào funnel (CSV)** | `packs/web-analytics/ingest_ga4_csv.py` | CSV chuẩn hóa -> `fact_funnel_daily`, set dataset_mode='real'. |
+| **Nạp dữ liệu GSC vào search demand (API)** | `packs/web-analytics/ingest_gsc_api.py` | GSC API -> `fact_search_daily`, chunk tháng + phân trang. Env: GSC_SITE_URL, GSC_CREDENTIALS_PATH. |
+| **Nạp dữ liệu GSC vào search demand (CSV)** | `packs/web-analytics/ingest_gsc_csv.py` | CSV export GSC -> `fact_search_daily`. |
+| **Map event GA4 -> funnel** | `packs/web-analytics/ga4_event_map.example.yaml` | Copy thành ga4_event_map.yaml (gitignored) rồi điền. |
+| **Thuật ngữ web analytics chuẩn** | `packs/web-analytics/glossary.md` | Sessions, key events, organic vs paid, event naming. |
+
+## Định tuyến dữ liệu & công cụ (Data & Tool Routing)
+
+| Ý định | Lệnh / File đích | Ghi chú |
+|---|---|---|
+| **Truy vấn số liệu phễu** | `scripts/query_analytics.py` | `--summary`, `--funnel <feature_id>`, `--sql "..."` |
+| **Kiểm tra chất lượng dataset** | `scripts/query_analytics.py --check-dataset` | Báo sample/real/stale theo meta table. |
+| **Xếp hạng ưu tiên sáng kiến (RICE)** | `scripts/prioritize_initiatives.py` | Đọc config.yaml + incubator_backlog.md. |
+| **Đánh giá ý nghĩa thống kê A/B Test** | `scripts/lib/ab_test_evaluator.py` | Tính cỡ mẫu, p-value, tỷ lệ thắng. |
+| **Đối soát kết quả quyết định** | `scripts/track_decisions.py` | `--list`, `--check-due`, `--close <id>`. |
+| **Kiểm chứng evidence deliverable** | `scripts/validate_evidence.py` | Validate evidence JSON trước khi trình bày. |
+| **Phát hiện tri thức stale** | `scripts/check_knowledge_freshness.py` | Quét knowledge_registry.yaml. |
+| **Phát hiện mâu thuẫn tri thức** | `scripts/check_knowledge_conflicts.py` | Quét số liệu/định nghĩa xung đột. |
+| **Kiểm soát từ vựng & dấu gạch** | `scripts/guard_vocabulary.py` | `--staged` trước commit, `--install-hook`. |
+| **Khởi tạo môi trường** | `./setup.sh` | Tạo .venv, init schema, in hướng dẫn. |
+| **Verify toàn bộ kernel (smoke test)** | `./scripts/verify.sh` | 10 checks non-destructive; chạy sau mọi thay đổi scripts/schema. |

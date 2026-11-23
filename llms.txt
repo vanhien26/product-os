@@ -1,0 +1,35 @@
+# Product OS Template
+
+Product OS là template "Knowledge as Code" cho bất kỳ dự án sản phẩm nào:
+kho tri thức Markdown có cấu trúc + Data Mart SQLite cục bộ + AI Product Manager
+(Klaus) phản biện độc lập kèm bộ ba Evidence.
+
+## Entrypoint bắt buộc
+
+1. `CODEBASE_MANIFEST.md` - bản đồ toàn cảnh và ranh giới Kernel/Domain Pack.
+2. `config.yaml` - Project Manifest: điền khi instantiate cho dự án mới.
+3. `AGENTS.md` - quy tắc vận hành bắt buộc cho AI Agent.
+4. `AGENT_OPERATING_CONTRACT.md` - quy trình và giới hạn hành động của agent.
+
+## Cấu trúc chính
+
+- `00_HARNESS_CORE/` - hiến pháp tư duy, evidence contract, agent contracts, knowledge registry.
+- `01_STRATEGIC_PLAN/STRATEGY_TEMPLATE.md` - template OKR/chiến lược.
+- `02_FRAMEWORKS/` - JTBD, First Principles, 4 Zones, Critical Thinking.
+- `03_SKILLS/reporting-guidelines.md` - chuẩn trình bày báo cáo.
+- `05_DOMAINS/` - slot tài liệu theo mảng sản phẩm.
+- `06_PRD_SPECS/` - PRD master template 7 phần.
+- `07_ANALYTICS/` - SQLite Data Mart (schema.sql, init_db.py, data_dictionary.md).
+- `08_DECISION_LOG/` - decision log + incubator backlog.
+- `scripts/` - CLI tools: query_analytics, prioritize_initiatives (RICE),
+  track_decisions (closed-loop), validate_evidence, check_knowledge_freshness,
+  check_knowledge_conflicts, guard_vocabulary, lib/ab_test_evaluator.
+- `packs/` + `_template_pack/` - domain pack: glossary, funnel, data adapter riêng.
+- `.agents/` - rules và skills của Klaus (AI PM).
+
+## Quy tắc cứng
+
+- Không En/Em Dash; không nhãn ưu tiên viết tắt; không số liệu không nguồn.
+- Mọi phân tích theo format What -> So What -> Now What.
+- Dữ liệu `dataset_mode=sample` cấm dùng kết luận kinh doanh.
+- Python runtime: `./.venv/bin/python` (setup.sh tạo venv + cài pyyaml).

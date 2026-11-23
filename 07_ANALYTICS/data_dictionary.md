@@ -10,6 +10,19 @@
 - **Doanh thu trung bình trên mỗi lượt chuyển đổi (AOV):**
   $$\text{Average Order Value} = \frac{\text{revenue\_vnd}}{\text{step\_4\_value\_events}}$$
 
+## 1b. CHỈ SỐ SEARCH DEMAND (WEB - NGUỒN GSC)
+
+Áp dụng khi dự án web có organic search; dữ liệu nạp qua `packs/web-analytics/ingest_gsc_csv.py` vào `fact_search_daily`.
+
+| Chỉ số | Định nghĩa | Nguồn |
+|---|---|---|
+| Clicks | Số click từ kết quả tìm kiếm tự nhiên | GSC export |
+| Impressions | Số lần URL hiển thị trong kết quả tìm kiếm | GSC export |
+| CTR | Clicks / Impressions | GSC export (kiểm chứng lại bằng phép chia) |
+| Position | Thứ hạng trung bình của URL cho query | GSC export |
+
+Nguyên tắc: CTR và Position là chỉ số TƯƠNG ĐỐI - luôn so sánh cùng kỳ, cùng nhóm keyword. Tuyệt đối không trích số tuyệt đối của GSC làm "traffic" - traffic chuẩn lấy từ GA4.
+
 ---
 
 ## 2. QUY CHUẨN ĐẶT TÊN BẢNG & TRƯỜNG DỮ LIỆU

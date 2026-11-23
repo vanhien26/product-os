@@ -1,4 +1,13 @@
-# AGENTS.MD - UNIVERSAL PRODUCT OS OPERATING RULES
+# AGENTS.MD - PRODUCT OS TEMPLATE OPERATING RULES
+
+## 🧭 ĐỊNH TUYẾN & RANH GIỚI
+
+- **Project Manifest:** Đọc `config.yaml` trước khi phân tích - chứa tên dự án, North Star, funnel stages, data sources, domain pack.
+- **Instantiate dự án mới:** Đọc `ONBOARDING.md` và chạy `./.venv/bin/python scripts/init_project.py` - hỏi người dùng đủ thông tin, không tự bịa giá trị.
+- **Fast Routing:** Tra `00_HARNESS_CORE/FAST_ROUTING_INDEX.md` để nạp đúng file SSOT, không đọc file lớn khi không cần.
+- **Agent Contracts:** `00_HARNESS_CORE/AGENT_OPERATING_CONTRACT.md` (quy trình), `AGENT_OUTPUT_CONTRACT.md` (format output), `AGENT_SAFETY_CONTRACT.yaml` (ranh giới an toàn), `AGENT_CAPABILITIES.yaml` (capability được phép).
+- **Python runtime:** Luôn dùng `./.venv/bin/python` (setup.sh tạo venv).
+- **Phạm vi git:** Chỉ thao tác trong repo hiện tại; không tự ý push.
 
 ## 🎯 CHẾ ĐỘ VẬN HÀNH: PROBLEM -> OPTIMAL ANSWER (KHÔNG TỰ Ý CHẠY NGẦM)
 

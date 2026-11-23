@@ -1,0 +1,126 @@
+# Knowledge Registry - SSOT danh mục nguồn tri thức
+#
+# Mỗi entry mô tả 1 nguồn tri thức trong repo để scripts/check_knowledge_freshness.py
+# giám sát độ mới (data_as_of vs ngày đối chiếu) và phân biệt "ngày sửa file" với "kỳ dữ liệu".
+#
+# Fields:
+#   id: định danh duy nhất
+#   path: đường dẫn tương đối từ repo root
+#   domain: nhóm miền (agent_governance, strategy, analytics, decision, prd...)
+#   type: loại nguồn (contract, registry, data_mart, report, log, spec...)
+#   authority: primary | reference | historical
+#   status: active | historical | deprecated
+#   owner: người/đội phụ trách
+#   freshness_days: ngưỡng ngày tối đa kể từ data_as_of (bỏ trống = nguồn quy chuẩn, không giới hạn)
+#
+# Quy tắc: mọi thay đổi knowledge page phải ghi 1 dòng vào KNOWLEDGE_LOG.md.
+
+version: "1.0"
+mode: observe
+repository_boundary: "."
+
+entries:
+  # --- Agent Governance ---
+  - id: agent_operating_contract
+    path: AGENT_OPERATING_CONTRACT.md
+    domain: agent_governance
+    type: operating_contract
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [agent_execution, safety, output]
+
+  - id: agent_capabilities
+    path: 00_HARNESS_CORE/AGENT_CAPABILITIES.yaml
+    domain: agent_governance
+    type: capability_registry
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [capability_selection]
+
+  - id: agent_safety_contract
+    path: 00_HARNESS_CORE/AGENT_SAFETY_CONTRACT.yaml
+    domain: agent_governance
+    type: safety_contract
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [approval, external_write, worktree_safety]
+
+  - id: agent_output_contract
+    path: 00_HARNESS_CORE/AGENT_OUTPUT_CONTRACT.md
+    domain: agent_governance
+    type: output_contract
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [answer_packaging, evidence]
+
+  - id: evidence_contract
+    path: 00_HARNESS_CORE/EVIDENCE_CONTRACT.md
+    domain: evidence
+    type: evidence_contract
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [fact_inference_recommendation, anti_hallucination]
+
+  - id: thinking_protocol
+    path: 00_HARNESS_CORE/THINKING_PROTOCOL.md
+    domain: thinking
+    type: protocol
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [what_so_what_now_what, no_naked_numbers]
+
+  # --- Strategy ---
+  - id: strategy_template
+    path: 01_STRATEGIC_PLAN/STRATEGY_TEMPLATE.md
+    domain: strategy
+    type: strategy_ssot
+    authority: primary
+    status: active
+    owner: Product Lead
+    freshness_days: 90
+
+  # --- Data Mart ---
+  - id: analytics_data_mart
+    path: 07_ANALYTICS/data/analytics.sqlite
+    domain: analytics
+    type: data_mart
+    authority: primary
+    status: active
+    owner: Product Lead
+    freshness_days: 7
+    used_for: [funnel_metrics, decision_audit, keyword_demand]
+
+  - id: data_dictionary
+    path: 07_ANALYTICS/data_dictionary.md
+    domain: analytics
+    type: semantic_layer
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [metric_definitions, naming_conventions]
+
+  # --- Decision & Incubator ---
+  - id: decision_log
+    path: 08_DECISION_LOG/decision_log.md
+    domain: decision
+    type: decision_log
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [strategy_rationale, branch_decisions]
+
+  - id: incubator_backlog
+    path: 08_DECISION_LOG/incubator_backlog.md
+    domain: decision
+    type: incubator_backlog
+    authority: primary
+    status: active
+    owner: Product Lead
+    freshness_days: 30
+    used_for: [incubator_ideas, poc_tracking]

@@ -1,0 +1,103 @@
+# ==============================================================================
+# MODEL ROUTING - "Model được Harness"
+# Map từng activity của Product OS -> provider + model + fallback chain.
+#
+# NGUYÊN TẮC:
+# - Pin model version cụ thể, KHÔNG dùng alias :latest / :free.
+# - Activity deterministic (SQL, tính toán funnel) KHÔNG route qua LLM.
+# - Fallback chỉ trong cùng tier chất lượng - không fallback critique sang model nhỏ.
+# - Mọi route phải qua golden eval set trước khi promote (xem eval_gate).
+#
+# Cập nhật model ID: kiểm tra model hiện hành của từng provider trước khi đổi.
+# ==============================================================================
+
+version: 1
+
+default_policy:
+  timeout_seconds: 90
+  max_retries: 2
+  usage_log: "07_ANALYTICS/data/llm_usage.jsonl"
+
+# Provider trực tiếp - credentials qua env vars, KHÔNG commit key vào repo.
+providers:
+  google:
+    env_key: "GOOGLE_API_KEY"
+    base_url: "https://generativelanguage.googleapis.com/v1beta"
+    style: "gemini"           # API shape khác OpenAI - client xử lý riêng
+    models:
+      flash: "gemini-2.5-flash"     # [verify] mid-tier, context 1M, rẻ cho long-doc
+      pro: "gemini-2.5-pro"         # [verify] frontier, deep research / critique fallback
+  deepseek:
+    env_key: "DEEPSEEK_API_KEY"
+    base_url: "https://api.deepseek.com/v1"
+    style: "openai"          # OpenAI-compatible
+    models:
+      chat: "deepseek-chat"        # [verify] rẻ, classify / tóm tắt / draft volume lớn
+      reasoner: "deepseek-reasoner" # [verify] reasoning tốt hơn chat, giá vẫn thấp
+  openai:
+    env_key: "OPENAI_API_KEY"
+    base_url: "https://api.openai.com/v1"
+    style: "openai"
+    models:
+      mini: "gpt-4o-mini"          # [verify] classify nhẹ, chi phí thấp nhất
+      flagship: "gpt-4o"           # [verify] frontier dự phòng cho critique/research
+
+# Route: activity -> primary + fallback chain (cùng tier hoặc cao hơn).
+routes:
+  # --- Tier rẻ: phân loại, tagging, tóm tắt ngắn ---
+  classify:
+    description: "Phân loại intent keyword, tag event, routing đơn giản"
+    primary: { provider: deepseek, model_key: chat }
+    fallback: [{ provider: google, model_key: flash }]
+    eval_status: pending
+
+  summarize:
+    description: "Tóm tắt số liệu funnel, digest báo cáo ngắn"
+    primary: { provider: deepseek, model_key: chat }
+    fallback: [{ provider: google, model_key: flash }, { provider: openai, model_key: mini }]
+    eval_status: pending
+
+  # --- Tier mid: viết bài, báo cáo, brief content ---
+  report:
+    description: "Báo cáo funnel 30/60/90, phân tích số liệu có ngữ cảnh"
+    primary: { provider: google, model_key: flash }
+    fallback: [{ provider: deepseek, model_key: chat }, { provider: openai, model_key: mini }]
+    eval_status: pending
+
+  content_draft:
+    description: "Draft bài SEO/GEO, brief content theo domain pack"
+    primary: { provider: google, model_key: flash }
+    fallback: [{ provider: openai, model_key: flagship }]
+    eval_status: pending
+
+  # --- Tier frontier: chất lượng quyết định gate ---
+  strategy_critique:
+    description: "Klaus phản biện, review chiến lược, phát hiện lỗi logic"
+    primary: { provider: openai, model_key: flagship }
+    fallback: [{ provider: google, model_key: pro }]
+    eval_status: pending
+    notes: "KHÔNG fallback sang deepseek/mini - mất chất lượng critique"
+
+  deep_research:
+    description: "Competitor scan, research chuyên sâu có web search"
+    primary: { provider: google, model_key: pro }
+    fallback: [{ provider: openai, model_key: flagship }]
+    eval_status: pending
+
+  code_gen:
+    description: "Sinh adapter, script ingest, sửa lỗi code"
+    primary: { provider: openai, model_key: flagship }
+    fallback: [{ provider: google, model_key: pro }, { provider: deepseek, model_key: reasoner }]
+    eval_status: pending
+
+# Gate trước khi route đi vào production path:
+# 1. Tạo golden eval set (20-30 task có đáp án đúng) trong 07_ANALYTICS/eval/
+# 2. Chạy provider duel: cùng task set qua các model, chấm bằng checklist
+#    trong 00_HARNESS_CORE/AGENT_OUTPUT_CONTRACT.md
+# 3. Chỉ đổi eval_status: pending -> passed sau khi có bảng điểm thực tế
+# 4. Shadow routing 1-2 tuần trước khi promote route mới
+
+eval_gate:
+  golden_set_dir: "07_ANALYTICS/eval/"
+  scoring_contract: "00_HARNESS_CORE/AGENT_OUTPUT_CONTRACT.md"
+  shadow_period_days: 14

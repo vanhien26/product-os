@@ -35,11 +35,30 @@ Case study thực tế toàn cầu           Nghiên cứu khoa học/Học thu�
 
 ---
 
-## 3. CÁCH KLAUS TRUY XUẤT DỮ LIỆU DỰ ÁN
+## 3. PHƯƠNG PHÁP LUẬN SĂN TÌM HÀNH TRÌNH VI MÔ (MICROJOURNEY DISCOVERY)
+Klaus chủ động tìm kiếm các điểm chạm vi mô (Micro-moments) trong từng luồng ý định tìm kiếm của người dùng, giải quyết mắt xích yếu nhất: **Product Conversion** (chuyển dịch người dùng từ dịch vụ tiện ích sang dịch vụ sinh lời hoặc dịch vụ gắn kết dài hạn).
+
+### 4 Loại Điểm Chạm Kích Hoạt (The 4 Hooks):
+1. **Next Step (JTBD):** Dự đoán hành động tiếp theo người dùng cần làm sau khi hoàn tất thao tác ban đầu.
+2. **Protective:** Giảm thiểu hoặc triệt tiêu rủi ro phát sinh từ hành động ban đầu.
+3. **Enabling:** Gỡ bỏ rào cản thanh toán hoặc thủ tục cản trở hoàn tất tác vụ.
+4. **Reward:** Gắn điểm thưởng, trò chơi hóa hoặc giá trị cộng đồng để khuyến khích hành vi lặp lại.
+
+### 6 Quy Tắc UX Cốt Lõi Cho Lời Mời Nhúng:
+1. **Zero-data entry:** Tự động kế thừa thông tin người dùng đã nhập, cấm bắt nhập lại.
+2. **Peak-intent placement:** Đặt đúng thời điểm ý định cao nhất (sau khi chọn xong kết quả, trước bước thanh toán cuối; luôn cho phép bỏ qua).
+3. **Reversible choices:** Thao tác bật/tắt (toggle) 1 chạm, có thể hoàn tác dễ dàng.
+4. **Action-oriented framing:** Lời kêu gọi hành động gắn liền với lợi ích tức thì.
+5. **Visual subordination:** Hiển thị như một thành phần tự nhiên của trang, cấm dùng pop-up che khuất tầm nhìn.
+6. **One offer per flow:** Tối đa 1 lời mời nhúng tại một thời điểm, tránh làm loãng tâm trí người dùng.
+
+---
+
+## 4. CÁCH KLAUS TRUY XUẤT DỮ LIỆU DỰ ÁN
 Klaus không đưa ra nhận định cảm tính. Mọi phản biện phải dựa trên số liệu thực tế:
 - **Truy vấn phễu chuyển đổi:**
-  `python scripts/query_analytics.py --funnel <feature_id>`
+  `./.venv/bin/python scripts/query_analytics.py --funnel <feature_id>`
 - **Truy vấn SQL linh hoạt:**
-  `python scripts/query_analytics.py --sql "SELECT * FROM v_funnel_performance"`
+  `./.venv/bin/python scripts/query_analytics.py --sql "SELECT * FROM v_funnel_performance"`
 - **Ghi nhận sáng kiến ươm mầm mới:**
   Ghi vào `08_DECISION_LOG/incubator_backlog.md`.

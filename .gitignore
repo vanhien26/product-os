@@ -2,3 +2,14 @@
 __pycache__/
 *.pyc
 .venv/
+
+# Data Mart: artifact sinh bởi setup.sh/init_db.py, không commit
+07_ANALYTICS/data/analytics.sqlite
+07_ANALYTICS/data/analytics.sqlite-*
+
+# Instance config của pack web-analytics (điền khi instantiate, không commit mẫu dự án)
+packs/web-analytics/ga4_event_map.yaml
+
+# Output sinh tự động từ check_knowledge_freshness.py
+00_HARNESS_CORE/knowledge_freshness.json
+00_HARNESS_CORE/knowledge_freshness.md
