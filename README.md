@@ -1,5 +1,9 @@
 # Product OS
 
+[![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)](pyproject.toml)
+[![MCP](https://img.shields.io/badge/MCP-server-6f42c1)](#agent-product-os-qua-mcp)
+[![License](https://img.shields.io/badge/license-see%20repo-lightgrey)](#)
+
 > **Hệ điều hành sản phẩm cho web.** Cài vào repo của bạn trong 5 phút, nó tự
 > kết nối GA4 + Search Console + GTM (+ backend qua MCP), xây data mart,
 > và cho bạn một AI Product Manager agent tên **Product OS** - biết đọc số,
@@ -40,9 +44,38 @@ What -> So What -> Now What, mọi quyết định phải có hạn review.
 
 Product OS không phải tool rời rạc - nó là **vòng vận hành** cho web product:
 
+```mermaid
+flowchart LR
+    subgraph EST["1. ESTABLISHMENT - chạy 1 lần"]
+        A["product-os init<br/>setup · intake"] --> B["Credentials<br/>GA4 · GSC · GTM"]
+        B --> C["Event map +<br/>dim_features"]
+        C --> D["Backfill ingest<br/>dataset_mode=real"]
+    end
+
+    subgraph SA["2. SCAN & ACTION - định kỳ / on-demand"]
+        E["scan · cwv ·<br/>gsc-inspect"] --> F["review-web<br/>+ seo skills"]
+        F --> G["query · prioritize"]
+        G --> H["decide<br/>log + baseline/target"]
+    end
+
+    subgraph LOOP["3. LOOP - liên tục"]
+        I["ingest theo cadence"] --> J["decide --audit<br/>đối soát"]
+        J --> K["loop.py<br/>evaluate_signals"]
+        K --> L["dashboard<br/>+ freshness"]
+    end
+
+    D --> E
+    H --> I
+    L -->|"tín hiệu xấu:<br/>coverage FAIL · CWV poor ·<br/>decision MISSED"| E
+
+    style EST fill:#e8f4fd,stroke:#2196f3
+    style SA fill:#fff8e1,stroke:#ff9800
+    style LOOP fill:#e8f5e9,stroke:#4caf50
+```
+
 1. **Establishment** (1 lần): `init` -> `intake` -> credentials -> event map -> backfill ingest. Exit khi `dataset_mode=real` và dashboard hết empty state.
 2. **Scan & Action** (định kỳ/on-demand): `scan` (technical audit) -> `cwv` (Core Web Vitals) -> `ingest gsc-inspect` (index coverage) -> review theo skills -> `decide` log quyết định có baseline/target.
-3. **Loop** (liên tục): ingest theo cadence -> `decide --audit` đối soát hàng tuần -> freshness check -> dashboard refresh -> SSOT review hàng quý. Tín hiệu xấu (coverage FAIL, CWV regression, decision MISSED) tự động quay lại pha 2.
+3. **Loop** (liên tục): `product-os loop` chạy cả chu kỳ - ingest -> audit -> signals -> dashboard. Tín hiệu xấu (coverage FAIL, CWV regression, decision MISSED) tự động quay lại pha 2.
 
 Chi tiết exit criteria và lịch trình từng pha: `00_HARNESS_CORE/OPERATING_LOOP.md`.
 
@@ -113,17 +146,50 @@ ngay trong session - biến mỗi lần làm việc thành decision flywheel.
 
 ## Kiến trúc
 
-```
-codebase của bạn/
-└── product-os/                  <- workspace do `product-os init` tạo
-    ├── config.yaml              <- Project Manifest (điền qua intake)
-    ├── 07_ANALYTICS/data/       <- SQLite data mart
-    ├── packs/web-analytics/     <- GA4/GSC/GTM adapters + event map
-    ├── packs/backend-mcp/       <- contract backend/CMS qua MCP
-    ├── 00_HARNESS_CORE/         <- contracts, knowledge registry, routing
-    ├── 02_FRAMEWORKS/           <- JTBD, First Principles, 4 Zones...
-    ├── 08_DECISION_LOG/         <- decision log + initiatives
-    └── dashboard.html           <- output của build_dashboard.py
+```mermaid
+flowchart TB
+    subgraph EXT["Nguồn dữ liệu bên ngoài"]
+        GA4["GA4 Data API"]
+        GSC["GSC API<br/>searchanalytics + urlInspection"]
+        GTM["GTM export JSON"]
+        BE["Backend/CMS<br/>WooCommerce · Haravan · Sapo · Strapi"]
+        PSI["PageSpeed Insights"]
+    end
+
+    subgraph WS["product-os/ - workspace trong repo của bạn"]
+        CFG["config.yaml<br/>Project Manifest"]
+        subgraph ING["Adapters (packs/)"]
+            A1["ingest_ga4_api/csv"]
+            A2["ingest_gsc_api/csv"]
+            A3["ingest_gsc_inspect"]
+            A4["ingest_gtm_export"]
+            A5["backend-mcp adapters"]
+        end
+        DB[("analytics.sqlite<br/>data mart")]
+        subgraph AG["Agent surface"]
+            CLI["product-os CLI<br/>12 commands"]
+            MCP["MCP server<br/>10 tools"]
+            SK[".agents/skills<br/>seo-* + klaus-pm"]
+        end
+        KNOW["Knowledge layer<br/>frameworks · SSOT · routing"]
+        DASH["dashboard.html"]
+    end
+
+    GA4 --> A1
+    GSC --> A2 & A3
+    GTM --> A4
+    BE --> A5
+    PSI --> CWV["check_cwv.py"]
+    A1 & A2 & A3 & A4 & A5 --> DB
+    CWV --> RPT["reports/"]
+    CLI --> DB
+    MCP --> DB
+    SK --> KNOW
+    DB --> DASH
+    KNOW --> MCP
+
+    style WS fill:#f5f5f5,stroke:#333
+    style DB fill:#fff3e0,stroke:#ff9800
 ```
 
 **Nguyên tắc thiết kế:** kernel generic - mọi khác biệt domain nằm trong
