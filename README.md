@@ -36,6 +36,16 @@ What -> So What -> Now What, mọi quyết định phải có hạn review.
 | **Knowledge layer** | Frameworks (JTBD, First Principles, 4 Zones), skills, decision log, evidence contract |
 | **AI PM "Klaus"** | Phản biện độc lập, bắt buộc bộ ba Evidence: benchmark + research + experiment |
 
+## Vận hành theo vòng đời: Establishment -> Scan & Action -> Loop
+
+Product OS không phải tool rời rạc - nó là **vòng vận hành** cho web product:
+
+1. **Establishment** (1 lần): `init` -> `intake` -> credentials -> event map -> backfill ingest. Exit khi `dataset_mode=real` và dashboard hết empty state.
+2. **Scan & Action** (định kỳ/on-demand): `scan` (technical audit) -> `cwv` (Core Web Vitals) -> `ingest gsc-inspect` (index coverage) -> review theo skills -> `decide` log quyết định có baseline/target.
+3. **Loop** (liên tục): ingest theo cadence -> `decide --audit` đối soát hàng tuần -> freshness check -> dashboard refresh -> SSOT review hàng quý. Tín hiệu xấu (coverage FAIL, CWV regression, decision MISSED) tự động quay lại pha 2.
+
+Chi tiết exit criteria và lịch trình từng pha: `00_HARNESS_CORE/OPERATING_LOOP.md`.
+
 ## Quickstart - 5 phút
 
 ```bash

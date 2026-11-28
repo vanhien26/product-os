@@ -54,6 +54,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Kiểm tra trạng thái template/instance** | `scripts/check_project_state.py` | Exit 2 = `config.yaml` còn token `{{...}}`, chưa instantiate. |
 | **Scan website sau onboarding** | `scripts/scan_web.py` | Technical audit HTML/HTTP công khai: on-page, render-blocking, redirects, security headers, internal link graph, GEO signals. Xuất `reports/web_scan.md` và JSON. |
 | **Tạo review web từ scan và GSC** | `scripts/build_web_review.py` | Nhóm lỗi, nêu độ phủ và nguồn dữ liệu, định hướng technical, content, topic, E-E-A-T, CRO. |
+| **Operating loop 3 pha** | `00_HARNESS_CORE/OPERATING_LOOP.md` | SSOT khung vận hành: Establishment -> Scan & Action -> Loop. Mọi tính năng phải thuộc 1 pha; exit criteria từng pha; gaps cần bịt. |
 | **SEO/GEO/AEO research SSOT** | `00_HARNESS_CORE/SEO_GEO_RESEARCH_SSOT.md` | Timeline Google updates 2025, số liệu AI Overviews/AIO CTR, GEO papers, AI crawler taxonomy, llms.txt evidence, ánh xạ vào scan checks. Review hàng quý. |
 | **Hướng dẫn cài API/credentials** | `00_HARNESS_CORE/API_SETUP_GUIDE.md` | Setup Service Account GA4/GSC, scope, quota, env vars, lỗi thường gặp, PSI API, backend MCP tokens, checklist thêm API mới. |
 | **Core Web Vitals audit** | `scripts/check_cwv.py` | PSI API: LCP/INP/CLS lab + field data, verdict theo ngưỡng Search Essentials. Input từ --url/--from-scan/--from-gsc. Cần `PSI_API_KEY`. Output `reports/cwv.md`. |
