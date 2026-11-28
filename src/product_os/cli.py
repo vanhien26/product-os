@@ -19,7 +19,7 @@ from pathlib import Path
 from .workspace import find_workspace
 
 DEFAULT_REPO = os.environ.get(
-    "PRODUCT_OS_REPO", "https://github.com/YOUR_ORG/product_os.git")
+    "PRODUCT_OS_REPO", "https://github.com/vanhien26/product-os.git")
 
 
 def run_script(ws: Path, rel: str, args: list) -> int:

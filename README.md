@@ -17,12 +17,12 @@ Repo đóng gói thành CLI cài từ GitHub - tích hợp vào bất kỳ codeb
 
 ```bash
 # Cài tool (một lần, trên máy dev)
-uv tool install git+https://github.com/<org>/product_os.git
-# hoặc: pipx install git+https://github.com/<org>/product_os.git
+uv tool install git+https://github.com/vanhien26/product-os.git
+# hoặc: pipx install git+https://github.com/vanhien26/product-os.git
 
 # Trong repo dự án web:
 cd my-web-app
-product-os init --repo https://github.com/<org>/product_os.git   # clone template -> ./product-os
+product-os init --repo https://github.com/vanhien26/product-os.git   # clone template -> ./product-os
 product-os setup                                                 # venv + deps + init DB
 product-os intake                                                # hỏi thông tin -> config.yaml
 product-os ingest gtm /path/to/container-export.json             # khám phá event (nếu có)
