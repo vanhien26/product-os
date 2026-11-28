@@ -105,6 +105,7 @@ def cmd_intake(root: str, rest: list) -> int:
 INGEST_SCRIPTS = {
     "ga4": "packs/web-analytics/ingest_ga4_api.py",
     "gsc": "packs/web-analytics/ingest_gsc_api.py",
+    "gsc-inspect": "packs/web-analytics/ingest_gsc_inspect.py",
     "gtm": "packs/web-analytics/ingest_gtm_export.py",
     "ga4-csv": "packs/web-analytics/ingest_ga4_csv.py",
     "gsc-csv": "packs/web-analytics/ingest_gsc_csv.py",
@@ -208,7 +209,7 @@ USAGE = """product-os - Product OS CLI
   scan [--url URL] [--max-pages N]            Quét website và xuất báo cáo lỗi
   cwv [--url URL|--from-scan|--from-gsc]      Core Web Vitals qua PageSpeed Insights (cần PSI_API_KEY)
   review-web [args]                            Tạo lại review từ scan và GSC hiện có
-  ingest <ga4|gsc|gtm|ga4-csv|gsc-csv|ai-citations-csv> [args]  Nạp dữ liệu
+  ingest <ga4|gsc|gsc-inspect|gtm|ga4-csv|gsc-csv|ai-citations-csv> [args]  Nạp dữ liệu
   dashboard [args]                             Sinh dashboard.html
   query [args]                                 Truy vấn data mart
   decide [args]                                Decision log (track_decisions.py)

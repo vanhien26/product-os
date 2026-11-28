@@ -36,17 +36,23 @@ Sau `product-os scan`, đọc `reports/web_review.md` trước khi lập kế ho
 
 | Nhánh | Đầu vào tối thiểu | Việc cần kiểm tra | Đầu ra |
 |---|---|---|---|
-| Technical audit | Scan HTML/HTTP, sitemap, robots, codebase nếu có | URL lỗi, chuyển hướng, indexability, canonical, title trùng, JSON-LD sai, độ phủ scan và trang có trong sitemap nhưng chưa thấy inbound link | Danh sách URL, lỗi tái hiện được, nguồn gây lỗi và cách verify sau sửa |
+| Technical audit | Scan HTML/HTTP, sitemap, robots, codebase nếu có; `reports/cwv.md` nếu đã chạy `check_cwv.py`; `fact_index_daily` nếu đã chạy `ingest gsc-inspect` | URL lỗi, chuyển hướng, indexability, canonical, title trùng, JSON-LD sai, độ phủ scan, trang có trong sitemap nhưng chưa thấy inbound link, verdict index coverage, CWV lab vs field | Danh sách URL, lỗi tái hiện được, nguồn gây lỗi và cách verify sau sửa |
 | Revamp web | Nhóm URL, hành trình người dùng, baseline theo trang, mục tiêu sản phẩm | Trang nào cần giữ, gộp, chuyển hướng hoặc thay đổi cấu trúc; xem tác động tới URL, internal links, tracking và CTA | Bản đồ URL cũ/mới, thay đổi theo template, kế hoạch kiểm tra tracking và indexability |
 | Tối ưu content | Query GSC, trang hiện có, nội dung hiển thị, đối thủ trực tiếp khi cần | Người tìm muốn câu trả lời hay thao tác gì; phần nào thiếu thông tin có thể kiểm chứng; title và nội dung có cùng intent không | Brief sửa từng trang: câu hỏi cần trả lời, bằng chứng, phần cần thêm/bỏ, liên kết phù hợp |
 | Topical authority | Query theo cụm ý định, URL và internal links, trang có hiệu suất | Có nhiều trang giải cùng câu hỏi không; chủ đề nào thiếu trang hữu ích; trang trụ cột nào giúp người đọc đi tiếp | Bản đồ chủ đề và URL có lý do rõ ràng; không tạo thêm trang chỉ để tăng số lượng |
 | E-E-A-T | Nội dung, nguồn, tác giả, ngày cập nhật, quy trình biên tập | Claim quan trọng có nguồn hỗ trợ không; ai chịu trách nhiệm; nội dung nhạy cảm đã được chuyên gia kiểm tra chưa | Danh sách claim cần sửa hoặc xác minh và người kiểm duyệt |
-| Web tactics | Trang đích, kênh vào, trạng thái thiết bị, hành động tiếp theo | Navigation, liên kết nội bộ, mẫu biểu, hiển thị mobile, tải trang, điểm thoát | Thử nghiệm cụ thể trên trang và chỉ số đo trước/sau |
+| Web tactics | Trang đích, kênh vào, trạng thái thiết bị, hành động tiếp theo | Navigation, liên kết nội bộ, mẫu biểu, hiển thị mobile, tải trang (`cwv.md`), điểm thoát | Thử nghiệm cụ thể trên trang và chỉ số đo trước/sau |
 | CRO | GA4 event và landing page, funnel, mục tiêu kinh doanh | CTA có dẫn đúng bước tiếp theo không; event có đo được thao tác và hoàn tất không; rớt ở bước nào | Giả thuyết chuyển đổi, thay đổi nhỏ, guardrail và cách đối soát |
 
 **Quy tắc chọn việc:** Đưa ra tối đa ba thay đổi đầu tiên. Mỗi thay đổi phải nêu URL hoặc nhóm trang, bằng chứng hiện trạng, điểm so sánh, tác động có thể kiểm chứng, chi phí sửa và bất định chính. GSC không có dòng cho URL chỉ là thiếu dữ liệu quan sát; không được kết luận trang không có nhu cầu. Một lần chụp SERP không phải xu hướng. Nếu thiếu dữ liệu, ưu tiên xác minh nguồn trước khi đề xuất revamp lớn.
 
-**Giới hạn tự động hóa:** Scanner không render JavaScript, đo Core Web Vitals, kiểm tra hành vi đăng nhập, xác thực tác giả, đánh giá claim hay đo AI citation. Các mục này cần công cụ hoặc review khác. Schema hợp lệ và `llms.txt` không phải bằng chứng trang sẽ xuất hiện trong AI Overviews.
+**GEO - bằng chứng mới (2025, chi tiết `00_HARNESS_CORE/SEO_GEO_RESEARCH_SSOT.md`):**
+- AI Search (ChatGPT, Perplexity, AI Overviews) thiên lệch mạnh về **earned media** - nguồn third-party uy tín - hơn brand-owned content (paper arXiv 2509.08919). Khi review topical authority hoặc đề xuất GEO, ưu tiên cả hướng off-page/review/so sánh bên thứ ba, không chỉ content trên site.
+- AI Overviews giảm CTR nhóm informational ~34.5% (Ahrefs 300k keywords) nhưng zero-click rate không tăng theo thời gian (Semrush 200k keywords) - đánh giá tác động theo intent, không kết luận "SEO chết".
+- `llms.txt` adoption ~2.1% và chưa có tương quan với AI citation (Web Almanac 2025, SE Ranking 300k domains) - giữ severity thấp, không ưu tiên.
+- robots.txt chặn AI **search bot** (OAI-SearchBot, Claude-SearchBot, PerplexityBot) = mất AI answer visibility; chặn **training bot** (GPTBot, ClaudeBot, Google-Extended) chỉ ảnh hưởng model training - scan_web.py đã phân nhóm và gán severity khác nhau.
+
+**Giới hạn tự động hóa:** Scanner không render JavaScript, không đăng nhập, không xác thực tác giả, không đánh giá claim, không đo AI citation. CWV đo được qua `check_cwv.py` (PSI API) khi có `PSI_API_KEY`; index coverage đo được qua `ingest gsc-inspect` (quota ~2000 URL/ngày). Hành vi đăng nhập và claim vẫn cần review thủ công. Schema hợp lệ, `llms.txt` và CWV tốt đều không phải bằng chứng trang sẽ xuất hiện trong AI Overviews.
 
 ## Nguồn tham khảo và phạm vi kế thừa
 
@@ -56,3 +62,4 @@ Sau `product-os scan`, đọc `reports/web_review.md` trước khi lập kế ho
 - [Google Search Central: structured data](https://developers.google.com/search/docs/appearance/structured-data/sd-policies) không bảo đảm rich result dù markup đúng.
 - [Claude SEO](https://github.com/AgriciDaniel/claude-seo) gợi ý tách technical, content, schema, GEO, search experience và theo dõi thay đổi thành các workflow riêng. Product OS chỉ kế thừa cách phân việc, không nhập điểm số hoặc các giả định xếp hạng của repo này.
 - [OpenSEO site audits](https://openseo.so/docs/site-audits) gợi ý hiển thị rõ số trang đã quét, trang bị chặn và giới hạn mẫu. [OpenSEO audit skill](https://github.com/every-app/open-seo/blob/main/plugins/openseo/skills/seo-audit/SKILL.md) gợi ý nghiên cứu rộng nhưng chỉ đề xuất ít việc có bằng chứng, đồng thời tách quan sát khỏi nguyên nhân.
+- `00_HARNESS_CORE/SEO_GEO_RESEARCH_SSOT.md` - SSOT nội bộ: timeline Google updates 2025, số liệu AI Overviews/AIO CTR, GEO papers, AI crawler taxonomy, llms.txt evidence. Review hàng quý.

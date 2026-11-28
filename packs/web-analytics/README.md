@@ -44,6 +44,8 @@ làm nguồn dữ liệu và SSOT phân tích.
 - `ga4_event_map.example.yaml` - mẫu event map; copy thành `ga4_event_map.yaml` (gitignored) rồi điền.
 - `ingest_ga4_api.py` - GA4 Data API -> `fact_funnel_daily` (service account + event map).
 - `ingest_gsc_api.py` - GSC searchanalytics API -> `fact_search_daily` (chunk theo tháng, phân trang).
+- `ingest_gsc_inspect.py` - GSC URL Inspection API -> `fact_index_daily`
+  (verdict/coverage/canonical per URL; quota ~2000/ngày - chỉ top pages).
 - `ingest_ga4_csv.py` - CSV chuẩn hóa -> `fact_funnel_daily` (fallback).
 - `ingest_gsc_csv.py` - CSV export GSC -> `fact_search_daily` (fallback).
 - `ingest_gtm_export.py` - GTM container export JSON -> `ga4_event_map.draft.yaml`
@@ -65,6 +67,8 @@ cp ga4_event_map.example.yaml ga4_event_map.yaml   # điền theo draft + funnel
 # 4. Chạy ingest:
 ./.venv/bin/python packs/web-analytics/ingest_ga4_api.py --days 14
 ./.venv/bin/python packs/web-analytics/ingest_gsc_api.py --days 30
+# Index coverage cho top pages (chạy định kỳ, quota thấp):
+./.venv/bin/python packs/web-analytics/ingest_gsc_inspect.py --from-gsc --top 50
 # Fallback CSV khi cần:
 ./.venv/bin/python packs/web-analytics/ingest_ga4_csv.py <file.csv>
 ./.venv/bin/python packs/web-analytics/ingest_gsc_csv.py <file.csv>

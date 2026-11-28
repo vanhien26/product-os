@@ -218,7 +218,8 @@ def query_commerce() -> list:
 
 @mcp.tool()
 def list_decisions(status: str = "") -> list:
-    """Decision audit trail. status: IN_PROGRESS | DONE | OVERDUE | '' = tất cả."""
+    """Decision audit trail. status: IN_PROGRESS | ACHIEVED | MISSED | '' = tất cả.
+    Quá hạn review_date vẫn là IN_PROGRESS - chạy track_decisions.py --audit để đối soát."""
     conn = _db()
     sql = """SELECT id, logged_at, domain, decision_name, metric_name,
                     metric_direction, metric_sql, baseline_val, target_val,
@@ -240,18 +241,35 @@ def log_decision(decision_name: str, metric_name: str, baseline_val: float,
                  metric_direction: str = "higher", notes: str = "",
                  domain: str = "") -> dict:
     """Ghi quyết định mới vào decision audit trail (closed-loop).
-    review_date dạng YYYY-MM-DD. metric_direction: higher|lower."""
+    review_date dạng YYYY-MM-DD. metric_direction: higher|lower.
+    Convention khớp scripts/track_decisions.py: logged_at là date,
+    direction phải higher|lower, cảnh báo nếu target đi ngược baseline."""
+    if metric_direction not in ("higher", "lower"):
+        return {"error": "metric_direction chỉ nhận 'higher' hoặc 'lower'"}
+    if metric_direction == "higher" and target_val < baseline_val:
+        return {"error": "direction='higher' nhưng target < baseline - kiểm tra lại"}
+    if metric_direction == "lower" and target_val > baseline_val:
+        return {"error": "direction='lower' nhưng target > baseline - kiểm tra lại"}
     ws = _ws()
     db = ws / "07_ANALYTICS" / "data" / "analytics.sqlite"
     cfg = _cfg()
     domain = domain or (cfg.get("project") or {}).get("domain", "")
     conn = sqlite3.connect(db)
+    conn.execute("""CREATE TABLE IF NOT EXISTS decision_audit_trail (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        logged_at TEXT NOT NULL, domain TEXT NOT NULL,
+        decision_name TEXT NOT NULL, metric_name TEXT NOT NULL,
+        metric_direction TEXT NOT NULL DEFAULT 'higher',
+        metric_sql TEXT DEFAULT '', baseline_val REAL NOT NULL,
+        target_val REAL NOT NULL, actual_val REAL DEFAULT NULL,
+        review_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'IN_PROGRESS',
+        notes TEXT DEFAULT '')""")
     cur = conn.execute(
         """INSERT INTO decision_audit_trail
            (logged_at, domain, decision_name, metric_name, metric_direction,
             metric_sql, baseline_val, target_val, review_date, status, notes)
            VALUES (?,?,?,?,?,?,?, ?,?,'IN_PROGRESS',?)""",
-        (datetime.now().isoformat(timespec="seconds"), domain, decision_name,
+        (datetime.now().strftime("%Y-%m-%d"), domain, decision_name,
          metric_name, metric_direction, metric_sql, baseline_val, target_val,
          review_date, notes))
     conn.commit()

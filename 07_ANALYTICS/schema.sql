@@ -101,7 +101,22 @@ CREATE TABLE IF NOT EXISTS decision_audit_trail (
     notes TEXT DEFAULT ''
 );
 
--- 5. View tính toán tỷ lệ chuyển đổi tự động
+-- 5. Index coverage theo URL từ GSC URL Inspection API (ingest_gsc_inspect.py)
+-- Quota thấp (~2000 req/ngày/property) -> chỉ inspect URL quan trọng hoặc theo lịch.
+CREATE TABLE IF NOT EXISTS fact_index_daily (
+    date TEXT NOT NULL,
+    url TEXT NOT NULL,
+    verdict TEXT,                -- PASS | PARTIAL | FAIL | NEUTRAL | VERDICT_UNSPECIFIED
+    coverage_state TEXT,         -- vd: "Submitted and indexed", "Crawled - currently not indexed"
+    indexing_state TEXT,         -- INDEXING_STATE_ALLOWED | BLOCKED_BY_META_TAG | ...
+    robots_txt_state TEXT,       -- ALLOWED | DISALLOWED
+    page_fetch_state TEXT,       -- SUCCESSFUL | SOFT_404 | BLOCKED_ROBOTS_TXT | ...
+    google_canonical TEXT,       -- canonical Google tự chọn (khác user canonical = tín hiệu)
+    last_crawl_time TEXT,
+    PRIMARY KEY (date, url)
+);
+
+-- 6. View tính toán tỷ lệ chuyển đổi tự động
 CREATE VIEW IF NOT EXISTS v_funnel_performance AS
 SELECT
     f.feature_id,

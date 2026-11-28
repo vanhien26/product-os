@@ -18,7 +18,7 @@
 |---|---|---|---|---|
 | GA4 Data API | Funnel, events, revenue vào fact tables | `ingest_ga4_api.py` | Service Account JSON | `analytics.readonly` |
 | GSC Search Analytics API | Clicks/impressions/CTR/position | `ingest_gsc_api.py` | Service Account JSON | `webmasters.readonly` |
-| GSC URL Inspection API | Index coverage verdict (planned) | chưa có | Service Account JSON | `webmasters.readonly` |
+| GSC URL Inspection API | Index coverage verdict per URL | `ingest_gsc_inspect.py` | Service Account JSON | `webmasters.readonly` |
 | PageSpeed Insights API | Core Web Vitals (planned) | chưa có | API key (optional) | không cần OAuth |
 | GTM | Event names draft | `ingest_gtm_export.py` | Export JSON thủ công | không có API |
 | Bing AI Performance | AI citations | `ingest_ai_citations_csv.py` | Export CSV thủ công | không có API |
@@ -129,11 +129,14 @@ export GSC_SITE_URL="sc-domain:example.com"
   - Giới hạn rows: API trả tối đa 50k rows/query - phân trang đã xử lý
     trong script.
 
-### URL Inspection API (planned)
-  - Endpoint `urlInspection.index.inspect`, cùng scope `webmasters.readonly`.
-  - Quota thấp hơn nhiều (~2000/day/property) - chỉ nên chạy cho URL quan
-    trọng hoặc theo lịch tuần, không crawl toàn site.
-  - Output dự kiến: bảng `fact_index_daily` (date, url, verdict, coverage_state).
+### URL Inspection API
+  - Script: `packs/web-analytics/ingest_gsc_inspect.py` -> bảng
+    `fact_index_daily` (verdict, coverage_state, indexing_state,
+    google_canonical, last_crawl_time).
+  - Quota thấp (~2000 req/ngày/property) - chỉ inspect top pages GSC,
+    trang mới publish, URL nghi ngờ. KHÔNG crawl toàn site.
+  - Input: `--from-gsc --top N` | `--from-scan` | `--url` | `--file`.
+  - Output meta: `index_dataset_mode='real'`, `index_last_run`.
 
 ---
 
