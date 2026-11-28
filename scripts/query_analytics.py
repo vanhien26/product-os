@@ -168,7 +168,8 @@ def query_check_dataset() -> None:
 
     counts = {}
     for t in ("dim_features", "fact_funnel_daily", "fact_search_daily",
-              "fact_commerce_daily", "dim_search_demand", "decision_audit_trail"):
+              "fact_ai_citations", "fact_commerce_daily", "dim_search_demand",
+              "decision_audit_trail"):
         try:
             counts[t] = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
         except sqlite3.Error:
@@ -194,7 +195,9 @@ def query_check_dataset() -> None:
         print("[!] SAMPLE DATA - random, CẤM dùng kết luận kinh doanh.")
     elif mode == "empty":
         print("[i] Chưa có dữ liệu. Nạp qua adapter hoặc: ./.venv/bin/python 07_ANALYTICS/init_db.py --reset --sample")
-    elif mode == "real" and counts.get("fact_funnel_daily") == 0 and counts.get("fact_search_daily") == 0:
+    elif mode == "real" and all(counts.get(t) == 0 for t in (
+        "fact_funnel_daily", "fact_search_daily", "fact_ai_citations",
+        "fact_commerce_daily")):
         print("[!] dataset_mode='real' nhưng chưa có fact row nào. Kiểm tra lại adapter.")
     print()
 

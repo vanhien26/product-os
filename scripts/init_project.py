@@ -17,7 +17,9 @@ Usage:
 """
 
 import argparse
+import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -85,6 +87,7 @@ def check_file(prompt: str, env_hint: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Product OS project intake")
     parser.add_argument("--yes", action="store_true", help="Dùng giá trị mặc định cho mọi câu hỏi")
+    parser.add_argument("--skip-scan", action="store_true", help="Không scan website sau intake")
     args = parser.parse_args()
     global AUTO
     AUTO = args.yes
@@ -99,6 +102,8 @@ def main() -> int:
     print("\n[1/7] THÔNG TIN DỰ ÁN")
     name = ask("Tên dự án", "[Ten du an]", required=True)
     domain = ask("Domain nghiệp vụ", "[domain-nghiep-vu]", required=True)
+    website_url = ask("URL website công khai (https://...)", "",
+                      required=not args.skip_scan and not AUTO)
     desc = ask("Mô tả ngắn", "[Mo ta du an]")
     owner = ask("Owner / người phụ trách", "[Ten / vai tro]")
 
@@ -140,6 +145,16 @@ def main() -> int:
     gtm_export = ""
     if gtm_enabled:
         gtm_export = ask("  Đường dẫn file container export JSON (để trống nếu chưa export; để NGOÀI repo)", "")
+
+    ai_visibility_goal = ask_yn("  GEO/AI citation là mục tiêu đo lường của dự án?", False)
+    print("  AI citations (ghi nhận nguồn và trạng thái; không chặn onboarding):")
+    bing_enabled = ask_yn("  Có Bing Webmaster Tools?", False)
+    bing_site = ask("    Site URL trong Bing Webmaster Tools", "") if bing_enabled else ""
+    bing_verified = ask_yn("    Site đã được xác minh?", False) if bing_enabled else False
+    bing_ai_export = ask("    Đường dẫn file xuất AI Performance (để trống nếu chưa có)", "") if bing_enabled else ""
+    clarity_enabled = ask_yn("  Có Microsoft Clarity?", False)
+    clarity_project = ask("    Clarity project ID", "") if clarity_enabled else ""
+    clarity_ai_verified = ask_yn("    Domain AI Visibility đã được xác minh?", False) if clarity_enabled else False
 
     # ---------- 4. BACKEND / CMS QUA MCP ----------
     print("\n[4/7] BACKEND / CMS (truy cập qua MCP)")
@@ -190,6 +205,7 @@ def main() -> int:
     str_tokens = {
         "PROJECT_NAME": name,
         "PROJECT_DOMAIN": domain,
+        "WEBSITE_URL": website_url,
         "PROJECT_DESCRIPTION": desc,
         "PROJECT_OWNER": owner,
         "DOMAIN_PACK": domain_pack or "",
@@ -210,6 +226,9 @@ def main() -> int:
         "GSC_PROPERTY_TYPE": gsc_ptype,
         "GTM_CONTAINER_ID": gtm_id,
         "GTM_EXPORT_PATH": gtm_export,
+        "BING_SITE_URL": bing_site,
+        "BING_AI_EXPORT_PATH": bing_ai_export,
+        "CLARITY_PROJECT_ID": clarity_project,
         "SEARCH_DEMAND_KEYWORDS": sd_keywords,
         "BACKEND_TYPE": backend_type,
         "MCP_SERVER": mcp_server,
@@ -226,20 +245,25 @@ def main() -> int:
         "GSC_ENABLED": "true" if gsc_enabled else "false",
         "GSC_INGEST_METHOD": "api" if gsc_enabled else "none",
         "GTM_ENABLED": "true" if gtm_enabled else "false",
+        "BING_ENABLED": "true" if bing_enabled else "false",
+        "BING_SITE_VERIFIED": "true" if bing_verified else "false",
+        "CLARITY_ENABLED": "true" if clarity_enabled else "false",
+        "CLARITY_AI_VERIFIED": "true" if clarity_ai_verified else "false",
+        "AI_VISIBILITY_GOAL_ENABLED": "true" if ai_visibility_goal else "false",
         "MCP_ENABLED": "true" if mcp_enabled else "false",
         "INGEST_CADENCE": ingest_cadence,
         "REPORT_CADENCE": report_cadence,
     }
 
     for token, val in str_tokens.items():
-        text = text.replace(f'"{{{{{token}}}}}"', f'"{val}"')
+        text = text.replace(f'"{{{{{token}}}}}"', json.dumps(val, ensure_ascii=False))
     for token, val in raw_tokens.items():
         text = text.replace(f'"{{{{{token}}}}}"', val)
 
     # Nếu nguồn nào tắt, điền method none cho nhất quán
-    CONFIG_PATH.write_text(text, encoding="utf-8")
     try:
         yaml.safe_load(text)
+        CONFIG_PATH.write_text(text, encoding="utf-8")
         print(f"[+] Đã ghi {CONFIG_PATH.relative_to(REPO_ROOT)} (YAML hợp lệ)")
     except yaml.YAMLError as e:
         print(f"[!] YAML sau khi điền có lỗi: {e}")
@@ -277,6 +301,19 @@ def main() -> int:
     step += 1
     print(f" {step}. Copy STRATEGY_TEMPLATE.md -> STRATEGY_<NAM>.md và điền OKR thật")
     print("=" * 72)
+    if website_url and not args.skip_scan:
+        print("\n[*] Bắt đầu scan website sau onboarding...")
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "scripts" / "scan_web.py"),
+             "--url", website_url], cwd=REPO_ROOT, check=False)
+        if result.returncode:
+            print("[!] Intake đã hoàn tất, nhưng scan thất bại. Chạy lại: product-os scan --url <URL>")
+            return result.returncode
+    elif not website_url:
+        print("[i] Chưa có URL website. Khi có URL, chạy: product-os scan --url <URL>")
+    if ai_visibility_goal and not (bing_verified or clarity_ai_verified):
+        print("[!] Mục tiêu GEO đã bật nhưng chưa có Bing hoặc Clarity AI Visibility được xác minh.")
+        print("    Báo cáo AI citation sẽ ghi thiếu nguồn, không hiển thị 0 citations.")
     return 0
 
 

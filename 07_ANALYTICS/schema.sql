@@ -55,6 +55,19 @@ CREATE TABLE IF NOT EXISTS fact_search_daily (
     PRIMARY KEY (date, keyword, page)
 );
 
+-- AI citation export đã chuẩn hóa. Page và query là hai report view khác nhau;
+-- không cộng chúng với nhau vì cùng một citation có thể xuất hiện ở cả hai view.
+CREATE TABLE IF NOT EXISTS fact_ai_citations (
+    source TEXT NOT NULL,             -- bing_ai_performance | clarity_ai_visibility
+    period_start DATE NOT NULL,
+    period_end DATE NOT NULL,
+    report_view TEXT NOT NULL,        -- page | query
+    page TEXT NOT NULL DEFAULT '',
+    grounding_query TEXT NOT NULL DEFAULT '',
+    citations INTEGER NOT NULL,
+    PRIMARY KEY (source, period_start, period_end, report_view, page, grounding_query)
+);
+
 -- 3c. Bảng số liệu thương mại/e-commerce từ backend qua MCP (WooCommerce, Haravan,
 -- Sapo, Strapi commerce...). Đây là NGUỒN DOANH THU THẬT - dùng đối soát với
 -- revenue phía GA4 (fact_funnel_daily.revenue_vnd) để phát hiện tracking leak.

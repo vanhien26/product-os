@@ -93,7 +93,8 @@ def product_os_status() -> dict:
     meta = _meta(conn)
     counts = {}
     for t in ("dim_features", "fact_funnel_daily", "fact_search_daily",
-              "fact_commerce_daily", "dim_search_demand", "decision_audit_trail"):
+              "fact_ai_citations", "fact_commerce_daily", "dim_search_demand",
+              "decision_audit_trail"):
         try:
             counts[t] = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
         except sqlite3.Error:
@@ -106,6 +107,8 @@ def product_os_status() -> dict:
         "project": proj.get("name"),
         "domain": proj.get("domain"),
         "dataset_mode": meta.get("dataset_mode", "unknown"),
+        "source_modes": {source: meta.get(f"{source}_dataset_mode", "unknown")
+                         for source in ("ga4", "gsc")},
         "last_ingest_at": meta.get("last_ingest_at"),
         "table_counts": counts,
     }
@@ -124,6 +127,10 @@ def check_dataset() -> dict:
         warnings.append("DATASET_MODE=SAMPLE: số liệu là random, CẤM dùng kết luận kinh doanh")
     if mode == "empty":
         warnings.append("Chưa có dữ liệu - cần ingest qua product-os ingest")
+    if mode == "real":
+        for source in ("ga4", "gsc"):
+            if meta.get(f"{source}_dataset_mode") != "real":
+                warnings.append(f"{source.upper()} chưa được xác nhận ingest dữ liệu thật")
     if last:
         try:
             ts = datetime.fromisoformat(last)
@@ -133,6 +140,8 @@ def check_dataset() -> dict:
         except ValueError:
             pass
     return {"dataset_mode": mode, "last_ingest_at": last,
+            "source_modes": {source: meta.get(f"{source}_dataset_mode", "unknown")
+                             for source in ("ga4", "gsc")},
             "warnings": warnings, "meta": meta}
 
 
@@ -187,7 +196,8 @@ def query_search(limit: int = 20) -> list:
     conn = _db()
     rows = [dict(r) for r in conn.execute("""
         SELECT keyword, SUM(clicks) clicks, SUM(impressions) impressions,
-               AVG(ctr) ctr, AVG(position) avg_position
+               100.0 * SUM(clicks) / NULLIF(SUM(impressions), 0) ctr,
+               SUM(position * impressions) / NULLIF(SUM(impressions), 0) avg_position
         FROM fact_search_daily GROUP BY keyword
         ORDER BY impressions DESC LIMIT ?""", (limit,))]
     conn.close()

@@ -32,7 +32,7 @@ What -> So What -> Now What, mọi quyết định phải có hạn review.
 | **Data Mart (SQLite)** | Funnel hàng ngày, search demand, commerce orders - một nguồn số liệu duy nhất |
 | **Dashboard** (`dashboard.html`) | Mở bằng browser, không cần server: funnel, search, đối soát doanh thu, knowledge health, decisions, RICE |
 | **MCP server "Product OS"** | Agent identity - mọi AI agent (Devin, Claude, Cursor) gọi tools đọc/ghi data mart ngay trong session code |
-| **CLI `product-os`** | `init` → `setup` → `intake` → `ingest` → `dashboard` → `doctor`, cài từ GitHub |
+| **CLI `product-os`** | `init` → `setup` → `intake` → `scan` → `ingest` → `dashboard` → `doctor`, cài từ GitHub |
 | **Knowledge layer** | Frameworks (JTBD, First Principles, 4 Zones), skills, decision log, evidence contract |
 | **AI PM "Klaus"** | Phản biện độc lập, bắt buộc bộ ba Evidence: benchmark + research + experiment |
 
@@ -46,7 +46,12 @@ uv tool install git+https://github.com/vanhien26/product-os.git
 cd my-web-app
 product-os init        # clone template -> ./product-os/
 product-os setup       # venv + deps + init data mart
-product-os intake      # trả lời ~30 câu -> config.yaml + event map draft
+product-os intake      # cấu hình dự án, sau đó tự scan URL website đã nhập
+
+# Scan lại khi website thay đổi
+product-os scan --max-pages 30   # web_scan.md, web_scan.json, web_review.md
+product-os review-web           # tạo lại review sau khi ingest GSC
+product-os ingest ai-citations-csv /path/to/normalized-citations.csv
 
 # 3. Nạp dữ liệu thật
 product-os ingest gtm /path/to/gtm-export.json   # (nếu có GTM) -> event names
@@ -61,6 +66,17 @@ product-os dashboard    # -> dashboard.html, mở bằng browser
 
 Xong. Funnel, search, đối soát doanh thu backend-vs-GA4, decisions, sáng kiến
 RICE - tất cả trên một trang.
+
+Scan sau onboarding dùng URL công khai đã nhập, đọc sitemap nếu có và đi theo liên kết nội bộ trong
+giới hạn 30 trang và tôn trọng robots.txt. Báo cáo ghi HTTP lỗi, title, meta
+description, H1, lang, alt, canonical, noindex và cú pháp JSON-LD kèm URL và hướng sửa.
+Đọc `packs/web-analytics/seo_geo_review.md` để đối chiếu kết quả với intent và
+dữ liệu GA4/GSC trước khi chọn việc sửa. `reports/web_review.md` nhóm lỗi theo
+URL và gợi ý các bước review technical, revamp, content, topical authority,
+E-E-A-T và CRO. Đây là
+scan HTML/HTTP, chưa đo Core Web Vitals, JavaScript, luồng đăng nhập hoặc toàn bộ
+URL không được liên kết từ trang bắt đầu. Dùng `product-os intake --skip-scan` để
+hoãn scan, rồi chạy `product-os scan --url https://example.com` khi sẵn sàng.
 
 ## Agent "Product OS" qua MCP
 
@@ -109,6 +125,8 @@ codebase của bạn/
 |---|---|---|
 | **GA4** | Hành vi web, funnel events | API hoặc CSV export; mỗi dự án 1 service account riêng |
 | **GSC** | Organic search, keywords | Domain hoặc URL-prefix property |
+| **Bing Webmaster Tools** | AI Performance citations, cited pages, grounding queries | Site đã xác minh; export để nạp dữ liệu |
+| **Microsoft Clarity** | AI Visibility citations và AI referral behavior | Project và domain AI Visibility đã xác minh; OAuth qua Clarity MCP |
 | **GTM** | Event dictionary SSOT | Export JSON → auto-draft event map |
 | **Backend/MCP** | Orders, revenue thật | WooCommerce, Haravan, Sapo, Strapi, custom - đối soát với GA4 |
 

@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Optional
 
 from .workspace import find_workspace
 
@@ -46,7 +47,7 @@ def _no_workspace() -> int:
     return 1
 
 
-def ws_or_fail(root: str) -> Path:
+def ws_or_fail(root: str) -> Optional[Path]:
     ws = find_workspace(root)
     if not ws:
         _no_workspace()
@@ -107,6 +108,7 @@ INGEST_SCRIPTS = {
     "gtm": "packs/web-analytics/ingest_gtm_export.py",
     "ga4-csv": "packs/web-analytics/ingest_ga4_csv.py",
     "gsc-csv": "packs/web-analytics/ingest_gsc_csv.py",
+    "ai-citations-csv": "packs/web-analytics/ingest_ai_citations_csv.py",
 }
 
 
@@ -122,8 +124,8 @@ def cmd_ingest(root: str, rest: list) -> int:
     if not script:
         print(f"[!] Nguồn '{source}' không hợp lệ. Chọn: {', '.join(INGEST_SCRIPTS)}")
         return 1
-    if source in ("ga4-csv", "gsc-csv") and not args:
-        print("[!] Cần truyền đường dẫn file CSV: product-os ingest ga4-csv <file.csv>")
+    if source in ("ga4-csv", "gsc-csv", "ai-citations-csv") and not args:
+        print(f"[!] Cần truyền đường dẫn file CSV: product-os ingest {source} <file.csv>")
         return 1
     return run_script(ws, script, args)
 
@@ -149,6 +151,21 @@ def cmd_doctor(root: str, rest: list) -> int:
                 "GSC_CREDENTIALS_PATH", "GTM_CONTAINER_ID"):
         val = os.environ.get(var)
         print(f"    {var:<24}: {'đã set' if val else 'chưa set'}")
+    try:
+        import yaml
+        cfg = yaml.safe_load((ws / "config.yaml").read_text(encoding="utf-8")) or {}
+        goal = ((cfg.get("metrics") or {}).get("ai_visibility") or {}).get("goal_enabled")
+        sources = cfg.get("data_sources") or {}
+        bing = (sources.get("bing_webmaster") or {}).get("site_verified") is True
+        clarity = (sources.get("clarity") or {}).get("ai_visibility_domain_verified") is True
+        if goal is True:
+            print("\n[*] AI citation readiness (theo khai báo config):")
+            print(f"    Bing Webmaster Tools: {'site đã xác minh' if bing else 'chưa xác minh'}")
+            print(f"    Clarity AI Visibility: {'domain đã xác minh' if clarity else 'chưa xác minh'}")
+            if not (bing or clarity):
+                print("    [!] Thiếu nguồn AI citation; không diễn giải là 0 citations.")
+    except (OSError, ValueError, ImportError):
+        print("[!] Không đọc được trạng thái AI citation từ config.yaml")
     return rc
 
 
@@ -168,6 +185,9 @@ DISPATCH = {
     "init": lambda root, rest: cmd_init(rest),
     "setup": cmd_setup,
     "intake": cmd_intake,
+    "scan": lambda root, rest: cmd_passthrough(root, "scripts/scan_web.py", rest),
+    "cwv": lambda root, rest: cmd_passthrough(root, "scripts/check_cwv.py", rest),
+    "review-web": lambda root, rest: cmd_passthrough(root, "scripts/build_web_review.py", rest),
     "ingest": cmd_ingest,
     "dashboard": cmd_dashboard,
     "query": lambda root, rest: cmd_passthrough(root, "scripts/query_analytics.py", rest),
@@ -185,7 +205,10 @@ USAGE = """product-os - Product OS CLI
   init [--repo URL] [--ref REF] [--dir NAME]   Clone template -> ./product-os
   setup                                        Tạo .venv + deps + init DB
   intake [args]                                Hỏi thông tin dự án -> config.yaml
-  ingest <ga4|gsc|gtm|ga4-csv|gsc-csv> [args]  Nạp dữ liệu
+  scan [--url URL] [--max-pages N]            Quét website và xuất báo cáo lỗi
+  cwv [--url URL|--from-scan|--from-gsc]      Core Web Vitals qua PageSpeed Insights (cần PSI_API_KEY)
+  review-web [args]                            Tạo lại review từ scan và GSC hiện có
+  ingest <ga4|gsc|gtm|ga4-csv|gsc-csv|ai-citations-csv> [args]  Nạp dữ liệu
   dashboard [args]                             Sinh dashboard.html
   query [args]                                 Truy vấn data mart
   decide [args]                                Decision log (track_decisions.py)

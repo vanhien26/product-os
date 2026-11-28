@@ -25,3 +25,17 @@ def ensure_not_sample(conn: sqlite3.Connection) -> bool:
         print("    Chạy: ./.venv/bin/python 07_ANALYTICS/init_db.py --reset")
         return False
     return True
+
+
+def mark_source_real(conn: sqlite3.Connection, source: str) -> None:
+    """Record a successful source ingest inside the caller's transaction."""
+    if source not in ("ga4", "gsc"):
+        raise ValueError(f"Unknown source: {source}")
+    conn.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'real')",
+        (f"{source}_dataset_mode",),
+    )
+    conn.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES (?, datetime('now'))",
+        (f"{source}_last_ingest_at",),
+    )

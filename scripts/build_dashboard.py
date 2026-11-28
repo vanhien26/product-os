@@ -133,7 +133,8 @@ def collect(cfg: dict, db_path: Path) -> dict:
     search = {"clicks": 0, "impressions": 0, "top": []}
     if conn:
         row = q1(conn, """SELECT SUM(clicks) c, SUM(impressions) i,
-                           AVG(ctr) ctr, AVG(position) pos
+                           100.0 * SUM(clicks) / NULLIF(SUM(impressions), 0) ctr,
+                           SUM(position * impressions) / NULLIF(SUM(impressions), 0) pos
                     FROM fact_search_daily""")
         if row:
             search.update({"clicks": row["c"] or 0, "impressions": row["i"] or 0,
@@ -170,7 +171,8 @@ def collect(cfg: dict, db_path: Path) -> dict:
     counts = {}
     if conn:
         for t in ("dim_features", "fact_funnel_daily", "fact_search_daily",
-                  "fact_commerce_daily", "dim_search_demand", "decision_audit_trail"):
+                  "fact_ai_citations", "fact_commerce_daily", "dim_search_demand",
+                  "decision_audit_trail"):
             row = q1(conn, f"SELECT COUNT(*) c FROM {t}")
             counts[t] = row["c"] if row else 0
     data["counts"] = counts
@@ -337,11 +339,15 @@ def render_sources(cfg: dict, data: dict) -> str:
     ga4 = ds.get("ga4") or {}
     src_card("GA4 - Hành vi web", ga4,
              f"Property {ga4.get('property_id','-')} · {ga4.get('measurement_id','')} · "
-             f"{ga4.get('currency','')} · ingest: {ga4.get('ingest_method','-')}")
+             f"{ga4.get('currency','')} · ingest: {ga4.get('ingest_method','-')} · "
+             f"data: {meta.get('ga4_dataset_mode', 'chưa xác nhận')} · "
+             f"lần cuối: {meta.get('ga4_last_ingest_at', '-')}")
     gsc = ds.get("gsc") or {}
     src_card("GSC - Tìm kiếm", gsc,
              f"{gsc.get('site_url','-')} ({gsc.get('property_type','-')}) · "
-             f"ingest: {gsc.get('ingest_method','-')}")
+             f"ingest: {gsc.get('ingest_method','-')} · "
+             f"data: {meta.get('gsc_dataset_mode', 'chưa xác nhận')} · "
+             f"lần cuối: {meta.get('gsc_last_ingest_at', '-')}")
     gtm = ds.get("gtm") or {}
     src_card("GTM - Event dictionary", gtm,
              f"Container {gtm.get('container_id','-')} · export: "
@@ -362,6 +368,7 @@ def render_sources(cfg: dict, data: dict) -> str:
       <tr><td>Tính năng (dim_features)</td><td class="right">{fmt_num(counts.get('dim_features'))}</td></tr>
       <tr><td>Funnel hàng ngày</td><td class="right">{fmt_num(counts.get('fact_funnel_daily'))}</td></tr>
       <tr><td>Search hàng ngày (GSC)</td><td class="right">{fmt_num(counts.get('fact_search_daily'))}</td></tr>
+      <tr><td>AI citation (dòng theo nguồn và kỳ)</td><td class="right">{fmt_num(counts.get('fact_ai_citations'))}</td></tr>
       <tr><td>Commerce hàng ngày (backend)</td><td class="right">{fmt_num(counts.get('fact_commerce_daily'))}</td></tr>
       <tr><td>Từ khóa mục tiêu</td><td class="right">{fmt_num(counts.get('dim_search_demand'))}</td></tr>
       <tr><td>Quyết định cần đối soát</td><td class="right">{fmt_num(counts.get('decision_audit_trail'))}</td></tr>

@@ -35,7 +35,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from _ingest_common import ensure_not_sample
+from _ingest_common import ensure_not_sample, mark_source_real
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DB_PATH = REPO_ROOT / "07_ANALYTICS" / "data" / "analytics.sqlite"
@@ -99,6 +99,7 @@ def ingest(csv_path: str) -> int:
             "INSERT OR REPLACE INTO meta (key, value) VALUES ('last_ingest_at', datetime('now'))")
         conn.execute(
             "INSERT OR REPLACE INTO meta (key, value) VALUES ('ga4_source', 'csv_export')")
+        mark_source_real(conn, "ga4")
     conn.close()
 
     print(f"[+] Đã ingest {len(rows)} bản ghi funnel từ {csv_path}")

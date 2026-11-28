@@ -6,9 +6,10 @@ Tìm theo thứ tự: root_arg > $PRODUCT_OS_ROOT > ./product-os > .
 
 import os
 from pathlib import Path
+from typing import Optional
 
 
-def find_workspace(root_arg: str = "") -> Path:
+def find_workspace(root_arg: str = "") -> Optional[Path]:
     candidates = []
     if root_arg:
         candidates.append(Path(root_arg))
@@ -19,4 +20,4 @@ def find_workspace(root_arg: str = "") -> Path:
         c = c.expanduser().resolve()
         if (c / "config.yaml").is_file() and (c / "07_ANALYTICS").is_dir():
             return c
-    return Path("")
+    return None

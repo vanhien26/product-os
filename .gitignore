@@ -25,3 +25,10 @@ __pycache__/
 
 # Dashboard output
 dashboard.html
+
+# Báo cáo scan theo từng dự án
+reports/web_scan.json
+reports/web_scan.md
+reports/web_review.md
+reports/cwv.json
+reports/cwv.md

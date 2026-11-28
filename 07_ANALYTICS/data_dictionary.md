@@ -23,6 +23,12 @@
 
 Nguyên tắc: CTR và Position là chỉ số TƯƠNG ĐỐI - luôn so sánh cùng kỳ, cùng nhóm keyword. Tuyệt đối không trích số tuyệt đối của GSC làm "traffic" - traffic chuẩn lấy từ GA4.
 
+## 1d. AI CITATION (BING VÀ CLARITY)
+
+`fact_ai_citations` lưu số citation theo `source`, `period_start`, `period_end`, `report_view` và URL hoặc grounding query. `source` gồm `bing_ai_performance` và `clarity_ai_visibility`. `report_view=page` có URL; `report_view=query` có grounding query. Một citation có thể xuất hiện ở cả hai view, nên không cộng hai view. Không cộng hai nguồn vì phạm vi đo có thể giao nhau.
+
+Chỉ so sánh cùng nguồn, cùng view và kỳ tương ứng. Nêu rõ baseline, độ mới dữ liệu và phạm vi của nguồn. Khi chưa kết nối hoặc chưa xác minh nguồn, ghi "chưa kết nối", không ghi 0. Citation khác với AI referral session trong Clarity AIPlatform và conversion trong GA4 hoặc backend. Xem `packs/web-analytics/ai_citations.md` để biết điều kiện và giới hạn từng nguồn.
+
 ## 1c. SỔ CÁI QUYẾT ĐỊNH (DECISION AUDIT TRAIL)
 
 Bảng `decision_audit_trail` lưu baseline, target, actual và `metric_direction`:

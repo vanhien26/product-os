@@ -7,6 +7,7 @@
 project:
   name: "{{PROJECT_NAME}}"
   domain: "{{PROJECT_DOMAIN}}"
+  website_url: "{{WEBSITE_URL}}"  # URL công khai để scan sau onboarding
   description: "{{PROJECT_DESCRIPTION}}"
   version: "1.0.0"
   owner: "{{PROJECT_OWNER}}"
@@ -25,6 +26,8 @@ metrics:
   secondary_metrics:
     - "{{SECONDARY_METRIC_1}}"
     - "{{SECONDARY_METRIC_2}}"
+  ai_visibility:
+    goal_enabled: "{{AI_VISIBILITY_GOAL_ENABLED}}"
 
 # Định nghĩa các bước trong phễu chuyển đổi cốt lõi.
 # LƯU Ý: schema.sql hiện hỗ trợ cố định 4 bước (step_1..step_4).
@@ -88,6 +91,18 @@ data_sources:
     container_id: "{{GTM_CONTAINER_ID}}"   # GTM-XXXXXX - SSOT định nghĩa event schema
     export_path: "{{GTM_EXPORT_PATH}}"     # đường dẫn file container export JSON (tham chiếu; để NGOÀI repo)
     role: "event_dictionary"               # GTM định nghĩa event -> GA4 nhận -> adapter ingest
+  bing_webmaster:
+    enabled: "{{BING_ENABLED}}"
+    site_url: "{{BING_SITE_URL}}"
+    site_verified: "{{BING_SITE_VERIFIED}}"
+    ai_performance_export_path: "{{BING_AI_EXPORT_PATH}}"  # file xuất ngoài repo
+    citation_scope: "Copilot, Bing AI summaries và một số đối tác được hỗ trợ"
+  clarity:
+    enabled: "{{CLARITY_ENABLED}}"
+    project_id: "{{CLARITY_PROJECT_ID}}"
+    ai_visibility_domain_verified: "{{CLARITY_AI_VERIFIED}}"
+    access_method: "OAuth qua Microsoft Clarity MCP; không lưu token trong repo"
+    citation_scope: "AI Visibility của domain đã xác minh"
   # Backend/CMS của dự án truy cập qua MCP server (WordPress/WooCommerce, Strapi,
   # Haravan, Sapo...). MCP là cầu nối agent <-> backend, KHÔNG phải nguồn ingest trực tiếp:
   # adapter đọc dữ liệu qua MCP tools/resources rồi ghi vào data mart.

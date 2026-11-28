@@ -105,6 +105,24 @@ entries:
     owner: Product Lead
     used_for: [metric_definitions, naming_conventions]
 
+  - id: seo_geo_review
+    path: packs/web-analytics/seo_geo_review.md
+    domain: web_analytics
+    type: review_protocol
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [seo_review, geo_review, web_scan_triage]
+
+  - id: ai_citations_contract
+    path: packs/web-analytics/ai_citations.md
+    domain: web_analytics
+    type: data_contract
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [ai_citation_ingest, geo_measurement]
+
   # --- Decision & Incubator ---
   - id: decision_log
     path: 08_DECISION_LOG/decision_log.md

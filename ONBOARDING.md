@@ -52,8 +52,10 @@ Script hỏi lần lượt 5 nhóm thông tin và điền `config.yaml` (giữ n
 | Nhóm | Thông tin cần hỏi người dùng |
 |---|---|
 | 1. Project Information | Tên dự án, domain nghiệp vụ, mô tả, owner |
+| 1a. Website URL | URL công khai bắt đầu bằng https:// hoặc http:// để scan sau intake |
 | 2. North Star & Funnel | Tên chỉ số mục tiêu, target, baseline, tên 4 bước funnel, **từ khóa seed cho dim_search_demand** |
 | 3. Google Services | GA4 Property ID + **Measurement ID (G-...)** + **timezone** + **currency** + **email service account**, GSC site URL + **property type** (domain/url_prefix) + **email service account**, GTM Container ID + **đường dẫn container export JSON**, **đường dẫn** service account JSON (không phải nội dung) |
+| 3a. AI citation | Hỏi GEO có là mục tiêu đo lường không; ghi Bing Webmaster Tools site và trạng thái xác minh, Clarity project ID và trạng thái xác minh AI Visibility domain. Nếu mục tiêu bật mà chưa có nguồn, báo gap. Không yêu cầu token vào repo. |
 | 4. Domain Pack + Backend | Xác nhận web hay custom pack; **backend_type** (none/wordpress/woocommerce/strapi/haravan/sapo/custom); nếu có backend -> **MCP server** (command/URL) + **tên env var credentials** |
 | 5. Ghi config | Tự động - backup config cũ, validate YAML |
 
@@ -67,6 +69,17 @@ sai stream = dữ liệu funnel trộn lẫn hoặc bằng 0.
 
 **Nếu chạy non-interactive:** `./.venv/bin/python scripts/init_project.py --yes`
 (dùng default - chỉ phù hợp smoke test, không dùng cho dự án thật).
+
+**Scan sau intake:** Intake tương tác yêu cầu URL website, trừ khi dùng
+`--skip-scan`. Sau khi ghi config, script tự quét tối đa 30 trang
+từ sitemap và liên kết nội bộ, rồi ghi `reports/web_scan.md` cùng `reports/web_scan.json`.
+Chạy lại bằng `product-os scan --max-pages 30`. Scan chỉ đọc HTML/HTTP công khai,
+tôn trọng robots.txt. Nếu URL chưa có hoặc website chưa công khai, dùng
+`--skip-scan` rồi chạy `product-os scan --url https://example.com` sau.
+Scan cũng tạo `reports/web_review.md`; chạy lại `product-os review-web` sau
+ingest GSC để bổ sung số liệu tìm kiếm theo URL khi dữ liệu có sẵn.
+Nếu có Bing AI Performance hoặc Clarity AI Visibility, xem
+`packs/web-analytics/ai_citations.md` để chuẩn hóa export và nạp citation.
 
 ## BƯỚC 2 - CREDENTIALS (NGƯỜI DÙNG TỰ LÀM)
 
@@ -83,6 +96,8 @@ không đọc file credentials, không commit vào repo.
   để audit biết dự án đang dùng danh tính nào trên Google Cloud.
 
 Người dùng cần chuẩn bị:
+Chi tiết từng API (steps tạo SA, scope, quota, lỗi thường gặp): xem
+`00_HARNESS_CORE/API_SETUP_GUIDE.md`. Tóm tắt:
 1. Service account JSON trên Google Cloud **của riêng dự án đó**, add vào:
    - GA4 property với vai trò **Viewer**
    - GSC property với vai trò **Full** hoặc **Restricted**

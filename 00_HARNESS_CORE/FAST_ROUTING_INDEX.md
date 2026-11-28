@@ -34,6 +34,8 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Map event GA4 -> funnel** | `packs/web-analytics/ga4_event_map.example.yaml` | Copy thành ga4_event_map.yaml (gitignored) rồi điền. |
 | **Khám phá event từ GTM export** | `packs/web-analytics/ingest_gtm_export.py` | Đọc container export JSON -> `ga4_event_map.draft.yaml` gợi ý event/measurement ID. Không động DB. |
 | **Thuật ngữ web analytics chuẩn** | `packs/web-analytics/glossary.md` | Sessions, key events, organic vs paid, event naming. |
+| **Review SEO/GEO sau scan** | `packs/web-analytics/seo_geo_review.md` | Đối chiếu lỗi kỹ thuật, intent, schema và GSC/GA4 trước khi đề xuất sửa. |
+| **AI citation từ Bing và Clarity** | `packs/web-analytics/ai_citations.md` | Điều kiện kết nối, ý nghĩa từng nguồn và CSV contract. |
 
 ## Định tuyến dữ liệu & công cụ (Data & Tool Routing)
 
@@ -50,6 +52,15 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Kiểm soát từ vựng & dấu gạch** | `scripts/guard_vocabulary.py` | `--staged` trước commit, `--install-hook`. |
 | **Khởi tạo môi trường** | `./setup.sh` | Tạo .venv, init schema, in hướng dẫn. |
 | **Kiểm tra trạng thái template/instance** | `scripts/check_project_state.py` | Exit 2 = `config.yaml` còn token `{{...}}`, chưa instantiate. |
+| **Scan website sau onboarding** | `scripts/scan_web.py` | Technical audit HTML/HTTP công khai: on-page, render-blocking, redirects, security headers, internal link graph, GEO signals. Xuất `reports/web_scan.md` và JSON. |
+| **Tạo review web từ scan và GSC** | `scripts/build_web_review.py` | Nhóm lỗi, nêu độ phủ và nguồn dữ liệu, định hướng technical, content, topic, E-E-A-T, CRO. |
+| **SEO/GEO/AEO research SSOT** | `00_HARNESS_CORE/SEO_GEO_RESEARCH_SSOT.md` | Timeline Google updates 2025, số liệu AI Overviews/AIO CTR, GEO papers, AI crawler taxonomy, llms.txt evidence, ánh xạ vào scan checks. Review hàng quý. |
+| **Hướng dẫn cài API/credentials** | `00_HARNESS_CORE/API_SETUP_GUIDE.md` | Setup Service Account GA4/GSC, scope, quota, env vars, lỗi thường gặp, PSI API, backend MCP tokens, checklist thêm API mới. |
+| **Core Web Vitals audit** | `scripts/check_cwv.py` | PSI API: LCP/INP/CLS lab + field data, verdict theo ngưỡng Search Essentials. Input từ --url/--from-scan/--from-gsc. Cần `PSI_API_KEY`. Output `reports/cwv.md`. |
+| **Audit kỹ thuật URL/HTML/CSS/JS** | `.agents/skills/seo-technical-audit/` | Quy trình scan -> đọc findings -> check sâu CSS/JS thủ công -> đối chiếu GSC/GA4. |
+| **Review content/E-E-A-T/topical** | `.agents/skills/seo-content-review/` | Map query->intent->trang, chấm E-E-A-T, topical map, brief sửa từng trang. |
+| **Review CRO/web tactics** | `.agents/skills/seo-cro-review/` | Funnel CVR, tracking audit, thử nghiệm chuyển đổi có guardrail + decision log. |
+| **Nạp AI citation CSV** | `packs/web-analytics/ingest_ai_citations_csv.py` | CSV chuẩn hóa Bing/Clarity -> fact_ai_citations, giữ riêng source và report view. |
 | **Verify toàn bộ kernel (smoke test)** | `./scripts/verify.sh` | 13 checks non-destructive; chạy sau mọi thay đổi scripts/schema. |
 | **Dashboard trực quan (static HTML)** | `scripts/build_dashboard.py` | Sinh `dashboard.html` self-contained: funnel, search, commerce, knowledge, decisions, RICE, event map, pipeline. Chạy lại sau mỗi ingest. |
 | **MCP server (agent "Product OS")** | `product-os mcp` / `src/product_os/mcp_server.py` | Stdio MCP server expose 10 tools: status, dataset check, funnel/search/commerce queries, decisions, project profile, knowledge search. |

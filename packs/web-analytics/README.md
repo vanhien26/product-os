@@ -37,6 +37,9 @@ làm nguồn dữ liệu và SSOT phân tích.
 ## File trong pack
 
 - `glossary.md` - thuật ngữ web analytics chuẩn + chỉ số + từ cấm.
+- `seo_geo_review.md` - cách chuyển kết quả scan thành review SEO/GEO có bằng chứng và kế hoạch sửa.
+- `ai_citations.md` - điều kiện kết nối Bing/Clarity, phân biệt citation với AI referral và CSV contract.
+- `ingest_ai_citations_csv.py` - nạp citation CSV đã chuẩn hóa theo nguồn, kỳ và report view.
 - `funnel.md` - funnel web chuẩn map vào 4 bước `fact_funnel_daily`.
 - `ga4_event_map.example.yaml` - mẫu event map; copy thành `ga4_event_map.yaml` (gitignored) rồi điền.
 - `ingest_ga4_api.py` - GA4 Data API -> `fact_funnel_daily` (service account + event map).
