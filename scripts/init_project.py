@@ -96,14 +96,14 @@ def main() -> int:
     print("=" * 72)
 
     # ---------- 1. PROJECT INFORMATION ----------
-    print("\n[1/5] THÔNG TIN DỰ ÁN")
+    print("\n[1/7] THÔNG TIN DỰ ÁN")
     name = ask("Tên dự án", "[Ten du an]", required=True)
     domain = ask("Domain nghiệp vụ", "[domain-nghiep-vu]", required=True)
     desc = ask("Mô tả ngắn", "[Mo ta du an]")
     owner = ask("Owner / người phụ trách", "[Ten / vai tro]")
 
     # ---------- 2. NORTH STAR & FUNNEL ----------
-    print("\n[2/5] NORTH STAR & PHỄU CHUYỂN ĐỔI")
+    print("\n[2/7] NORTH STAR & PHỄU CHUYỂN ĐỔI")
     ns_name = ask("North Star Metric (tên chỉ số)", "[Ten chi so muc tieu]")
     ns_target = ask_int("Target cuối kỳ (số)", 0)
     ns_baseline = ask_int("Baseline hiện tại (số)", 0)
@@ -114,21 +114,55 @@ def main() -> int:
     f3 = ask("  Bước 3 - Chuyển đổi", "Chuyen doi chinh")
     f4 = ask("  Bước 4 - Giá trị", "Phat sinh gia tri")
 
+    print("  Từ khóa seed cho dim_search_demand (ngoài số liệu GSC tự nhiên):")
+    sd_keywords = ask("  Danh sách keyword mục tiêu, phân cách bởi dấu phẩy (để trống nếu chưa có)", "")
+
     # ---------- 3. GOOGLE SERVICES ----------
-    print("\n[3/5] GOOGLE SERVICES (GA4 / GSC / GTM)")
+    print("\n[3/7] GOOGLE SERVICES (GA4 / GSC / GTM)")
     ga4_enabled = ask_yn("Dự án có dùng GA4?", True)
     ga4_prop = ask("  GA4 Property ID (số)", "") if ga4_enabled else ""
+    ga4_mid = ask("  GA4 Measurement ID (G-XXXXXXX, lấy trong GA4 > Data Streams)", "") if ga4_enabled else ""
+    ga4_tz = ask("  GA4 timezone của property (vd: Asia/Saigon, Asia/Ho_Chi_Minh)", "") if ga4_enabled else ""
+    ga4_cur = ask("  GA4 currency của property (vd: VND, USD, EUR)", "VND") if ga4_enabled else ""
     ga4_cred = check_file("  Đường dẫn service account JSON cho GA4", "GA4_CREDENTIALS_PATH") if ga4_enabled else ""
+    ga4_sa = ask("  Email service account GA4 (dạng xxx@yyy.iam.gserviceaccount.com, để trống nếu chưa có)", "") if ga4_enabled else ""
 
     gsc_enabled = ask_yn("Dự án có dùng GSC (Search Console)?", True)
     gsc_site = ask("  GSC site URL (sc-domain:... hoặc https://...)", "") if gsc_enabled else ""
+    # Suy ra property_type từ site_url, cho phép sửa
+    gsc_ptype_default = "domain" if gsc_site.startswith("sc-domain:") else "url_prefix"
+    gsc_ptype = ask(f"  GSC property type ({gsc_ptype_default})", gsc_ptype_default) if gsc_enabled else ""
     gsc_cred = check_file("  Đường dẫn service account JSON cho GSC", "GSC_CREDENTIALS_PATH") if gsc_enabled else ""
+    gsc_sa = ask("  Email service account GSC (dạng xxx@yyy.iam.gserviceaccount.com, để trống nếu chưa có)", "") if gsc_enabled else ""
 
     gtm_enabled = ask_yn("Dự án có dùng GTM?", True)
     gtm_id = ask("  GTM Container ID (GTM-XXXXXX)", "") if gtm_enabled else ""
+    gtm_export = ""
+    if gtm_enabled:
+        gtm_export = ask("  Đường dẫn file container export JSON (để trống nếu chưa export; để NGOÀI repo)", "")
 
-    # ---------- 4. DOMAIN PACK ----------
-    print("\n[4/5] DOMAIN PACK")
+    # ---------- 4. BACKEND / CMS QUA MCP ----------
+    print("\n[4/7] BACKEND / CMS (truy cập qua MCP)")
+    backend_type = ask(
+        "  Backend/CMS của dự án (none | wordpress | woocommerce | strapi | haravan | sapo | custom)",
+        "none")
+    mcp_enabled = backend_type.strip().lower() not in ("", "none", "không", "ko")
+    mcp_server = ""
+    mcp_cred_env = ""
+    if mcp_enabled:
+        mcp_server = ask("  MCP server (command hoặc URL, vd: npx @scope/server hoặc https://...)", "")
+        mcp_cred_env = ask("  Tên env var chứa credentials (vd: HARAVAN_ACCESS_TOKEN)", "")
+        print("    -> Agent sẽ hỏi đường dẫn/cấu hình chi tiết của MCP server ở Bước onboarding tiếp theo.")
+
+    # ---------- 5. PIPELINE INGEST ----------
+    print("\n[5/7] PIPELINE INGEST")
+    ga4_backfill = ask_int("  GA4 backfill days (lịch sử nạp lần đầu)", 30)
+    gsc_backfill = ask_int("  GSC backfill days (lịch sử nạp lần đầu)", 90)
+    ingest_cadence = ask("  Nhịp ingest định kỳ (daily | weekly | manual)", "daily")
+    report_cadence = ask("  Nhịp báo cáo (weekly | monthly | on_demand)", "weekly")
+
+    # ---------- 6. DOMAIN PACK ----------
+    print("\n[6/7] DOMAIN PACK")
     is_web = ask_yn("Đây có phải dự án web dùng GA4/GSC/GTM?", True)
     if is_web:
         domain_pack = "packs/web-analytics"
@@ -138,7 +172,7 @@ def main() -> int:
         print("    -> Tạo pack sau bằng: cp -r _template_pack packs/<ten>")
 
     # ---------- 5. GHI CONFIG (token replacement, giữ nguyên comments) ----------
-    print("\n[5/5] GHI CẤU HÌNH")
+    print("\n[7/7] GHI CẤU HÌNH")
 
     if not CONFIG_PATH.is_file():
         print(f"[!] Không thấy {CONFIG_PATH}")
@@ -167,18 +201,34 @@ def main() -> int:
         "FUNNEL_STAGE_3": f3,
         "FUNNEL_STAGE_4": f4,
         "GA4_PROPERTY_ID": ga4_prop,
+        "GA4_MEASUREMENT_ID": ga4_mid,
+        "GA4_TIMEZONE": ga4_tz,
+        "GA4_CURRENCY": ga4_cur,
+        "GA4_SA_EMAIL": ga4_sa,
+        "GSC_SA_EMAIL": gsc_sa,
         "GSC_SITE_URL": gsc_site,
+        "GSC_PROPERTY_TYPE": gsc_ptype,
         "GTM_CONTAINER_ID": gtm_id,
+        "GTM_EXPORT_PATH": gtm_export,
+        "SEARCH_DEMAND_KEYWORDS": sd_keywords,
+        "BACKEND_TYPE": backend_type,
+        "MCP_SERVER": mcp_server,
+        "MCP_CREDENTIALS_ENV": mcp_cred_env,
     }
     # Token số/bool -> thay cả cụm "..." thành giá trị trần để ra đúng kiểu YAML
     raw_tokens = {
         "NORTH_STAR_TARGET": str(ns_target),
         "NORTH_STAR_BASELINE": str(ns_baseline),
+        "GA4_BACKFILL_DAYS": str(ga4_backfill),
+        "GSC_BACKFILL_DAYS": str(gsc_backfill),
         "GA4_ENABLED": "true" if ga4_enabled else "false",
         "GA4_INGEST_METHOD": "api" if ga4_enabled else "none",
         "GSC_ENABLED": "true" if gsc_enabled else "false",
         "GSC_INGEST_METHOD": "api" if gsc_enabled else "none",
         "GTM_ENABLED": "true" if gtm_enabled else "false",
+        "MCP_ENABLED": "true" if mcp_enabled else "false",
+        "INGEST_CADENCE": ingest_cadence,
+        "REPORT_CADENCE": report_cadence,
     }
 
     for token, val in str_tokens.items():
@@ -211,16 +261,21 @@ def main() -> int:
     print("\n" + "=" * 72)
     print(" INTAKE HOÀN TẤT - CHECKLIST TIẾP THEO:")
     print("=" * 72)
-    print(" 1. Điền packs/web-analytics/ga4_event_map.yaml (event GA4 -> funnel)")
+    step = 1
+    print(f" {step}. Điền packs/web-analytics/ga4_event_map.yaml (event GA4 -> funnel)")
+    step += 1
     if creds:
-        print(" 2. Export credentials trong shell trước khi ingest:")
+        print(f" {step}. Export credentials trong shell trước khi ingest:")
         for c in creds:
             print(f"      {c}")
-    print(" 3. Chạy ingest thử:")
+        step += 1
+    print(f" {step}. Chạy ingest thử:")
     print("      ./.venv/bin/python packs/web-analytics/ingest_ga4_api.py --days 7")
     print("      ./.venv/bin/python packs/web-analytics/ingest_gsc_api.py --days 30")
-    print(" 4. Verify: ./scripts/verify.sh")
-    print(" 5. Copy STRATEGY_TEMPLATE.md -> STRATEGY_<NAM>.md và điền OKR thật")
+    step += 1
+    print(f" {step}. Verify: ./scripts/verify.sh")
+    step += 1
+    print(f" {step}. Copy STRATEGY_TEMPLATE.md -> STRATEGY_<NAM>.md và điền OKR thật")
     print("=" * 72)
     return 0
 

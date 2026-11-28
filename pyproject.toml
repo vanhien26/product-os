@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "product-os"
+version = "0.1.0"
+description = "Product OS - AI Product Manager harness cho dự án web (GA4/GSC/GTM + backend MCP)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary" }
+authors = [{ name = "Van Hien" }]
+dependencies = [
+    "pyyaml>=6.0",
+    "google-analytics-data>=0.18",
+    "google-api-python-client>=2.100",
+    "google-auth>=2.30",
+    "mcp>=1.10,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+product-os = "product_os.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+product_os = ["templates/**/*"]

@@ -9,7 +9,19 @@ __pycache__/
 
 # Instance config của pack web-analytics (điền khi instantiate, không commit mẫu dự án)
 packs/web-analytics/ga4_event_map.yaml
+packs/web-analytics/ga4_event_map.draft.yaml
 
 # Output sinh tự động từ check_knowledge_freshness.py
 00_HARNESS_CORE/knowledge_freshness.json
 00_HARNESS_CORE/knowledge_freshness.md
+
+# Usage log của llm_client.py (artifact, không commit)
+07_ANALYTICS/data/llm_usage.jsonl
+
+# Python packaging
+*.egg-info/
+__pycache__/
+.pytest_cache/
+
+# Dashboard output
+dashboard.html

@@ -1,6 +1,6 @@
 # 05_DOMAINS - DOMAIN SLOTS
 
-Thư mục này chứa tài liệu phân rã theo từng mảng sản phẩm / danh mục nghiệp vụ của dự án.
+Thư mục này chứa tài liệu bóc tách theo từng mảng sản phẩm / danh mục nghiệp vụ của dự án.
 
 ## Cấu trúc khuyến nghị
 

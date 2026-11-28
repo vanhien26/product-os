@@ -113,6 +113,25 @@ else
     bad "Có script Python lỗi syntax"
 fi
 
+# 12. check_project_state: exit 0 (đã instantiate) hoặc 2 (template) đều hợp lệ
+if $VPY scripts/check_project_state.py >/dev/null 2>&1; then
+    ok "check_project_state.py (đã instantiate)"
+else
+    RC=$?
+    if [ "$RC" -eq 2 ]; then
+        ok "check_project_state.py (template state)"
+    else
+        bad "check_project_state.py lỗi đọc config"
+    fi
+fi
+
+# 13. Regression test data pipeline (không gọi API, không ghi DB)
+if $VPY scripts/test_data_pipeline.py >/dev/null 2>&1; then
+    ok "test_data_pipeline.py"
+else
+    bad "test_data_pipeline.py (data pipeline regression)"
+fi
+
 echo "========================================================================"
 echo " KẾT QUẢ: $PASS PASS - $FAIL FAIL"
 echo "========================================================================"

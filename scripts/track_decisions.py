@@ -5,7 +5,8 @@ DECISION AUDIT TRAIL & CLOSED-LOOP TRACKER (Product OS - domain agnostic)
 Sổ cái theo dõi quyết định chiến lược và tự động đối soát kết quả sau triển khai.
 
 Quy trình vận hành:
-1. Ghi nhận quyết định (--add): Lưu ngày, domain, mục tiêu (Target), chỉ số (metric_sql) và baseline.
+1. Ghi nhận quyết định (--add): Lưu ngày, domain, mục tiêu (Target), chỉ số (metric_sql),
+   baseline và chiều tốt (--direction higher/lower).
 2. Đối soát tự động (--audit): Chạy metric_sql trên analytics.sqlite sau review_date,
    so sánh actual vs target, cập nhật ACHIEVED / MISSED.
 3. metric_sql là câu SELECT trả về đúng 1 giá trị số, ví dụ:
@@ -43,6 +44,7 @@ def init_decision_table(conn: sqlite3.Connection) -> None:
                 domain TEXT NOT NULL,
                 decision_name TEXT NOT NULL,
                 metric_name TEXT NOT NULL,
+                metric_direction TEXT NOT NULL DEFAULT 'higher',
                 metric_sql TEXT DEFAULT '',
                 baseline_val REAL NOT NULL,
                 target_val REAL NOT NULL,
@@ -52,6 +54,20 @@ def init_decision_table(conn: sqlite3.Connection) -> None:
                 notes TEXT DEFAULT ''
             );
         """)
+        # Migration cho DB tạo trước khi có cột metric_direction.
+        columns = {row[1] for row in conn.execute(
+            "PRAGMA table_info(decision_audit_trail)")}
+        if "metric_direction" not in columns:
+            conn.execute(
+                "ALTER TABLE decision_audit_trail "
+                "ADD COLUMN metric_direction TEXT NOT NULL DEFAULT 'higher'")
+
+
+def is_achieved(actual: float, target: float, direction: str) -> bool:
+    """So sánh actual với target theo chiều tốt lên hoặc tốt xuống."""
+    if direction == "lower":
+        return actual <= target
+    return actual >= target
 
 
 def fmt_table(headers, rows):
@@ -67,7 +83,16 @@ def fmt_table(headers, rows):
 
 
 def add_decision(domain: str, name: str, metric: str, baseline: float, target: float,
-                 metric_sql: str = "", days_to_review: int = 14, notes: str = "") -> None:
+                 metric_sql: str = "", days_to_review: int = 14, notes: str = "",
+                 direction: str = "higher") -> None:
+    if direction not in ("higher", "lower"):
+        print("[!] --direction chỉ nhận 'higher' hoặc 'lower'.")
+        sys.exit(1)
+    if direction == "higher" and target < baseline:
+        print("[!] Cảnh báo: direction='higher' nhưng target thấp hơn baseline.")
+    if direction == "lower" and target > baseline:
+        print("[!] Cảnh báo: direction='lower' nhưng target cao hơn baseline.")
+
     conn = get_connection()
     init_decision_table(conn)
     logged_at = datetime.now().strftime("%Y-%m-%d")
@@ -76,9 +101,10 @@ def add_decision(domain: str, name: str, metric: str, baseline: float, target: f
     with conn:
         conn.execute("""
             INSERT INTO decision_audit_trail
-            (logged_at, domain, decision_name, metric_name, metric_sql, baseline_val, target_val, actual_val, review_date, status, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'IN_PROGRESS', ?);
-        """, (logged_at, domain, name, metric, metric_sql, baseline, target, baseline, review_date, notes))
+            (logged_at, domain, decision_name, metric_name, metric_direction, metric_sql, baseline_val, target_val, actual_val, review_date, status, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'IN_PROGRESS', ?);
+        """, (logged_at, domain, name, metric, direction, metric_sql,
+              baseline, target, review_date, notes))
     conn.close()
     print(f"\n[OK] Đã ghi nhận quyết định vào decision_audit_trail (đối soát: {review_date}).")
 
@@ -88,7 +114,7 @@ def list_decisions() -> None:
     init_decision_table(conn)
     cur = conn.cursor()
     cur.execute("""
-        SELECT id, logged_at, domain, decision_name, metric_name,
+        SELECT id, logged_at, domain, decision_name, metric_name, metric_direction,
                baseline_val, target_val, actual_val, review_date, status
         FROM decision_audit_trail ORDER BY id DESC;
     """)
@@ -102,20 +128,22 @@ def list_decisions() -> None:
     table_data = []
     for r in rows:
         unit = "%" if any(k in r["metric_name"].upper() for k in ("CVR", "CTR", "RATE")) else ""
-        dname = r["decision_name"] if len(r["decision_name"]) <= 38 else r["decision_name"][:35] + "..."
+        dname = r["decision_name"] if len(r["decision_name"]) <= 32 else r["decision_name"][:29] + "..."
+        direction = "Thấp hơn" if r["metric_direction"] == "lower" else "Cao hơn"
         table_data.append([
-            r["id"], r["logged_at"], r["domain"], dname, r["metric_name"],
+            r["id"], r["logged_at"], r["domain"], dname, r["metric_name"], direction,
             f"{r['baseline_val']:.2f}{unit}", f"{r['target_val']:.2f}{unit}",
             f"{r['actual_val']:.2f}{unit}" if r["actual_val"] is not None else "Đang đo",
             r["review_date"], r["status"],
         ])
 
-    headers = ["ID", "Ngày chốt", "Domain", "Tên Quyết định", "Chỉ số", "Baseline", "Target", "Thực tế", "Hạn đối soát", "Trạng thái"]
-    print("\n" + "=" * 100)
+    headers = ["ID", "Ngày chốt", "Domain", "Tên Quyết định", "Chỉ số", "Chiều",
+               "Baseline", "Target", "Thực tế", "Hạn đối soát", "Trạng thái"]
+    print("\n" + "=" * 112)
     print("SỔ CÁI THEO DÕI QUYẾT ĐỊNH & ĐỐI SOÁT KẾT QUẢ (DECISION AUDIT TRAIL)")
-    print("=" * 100)
+    print("=" * 112)
     print(fmt_table(headers, table_data))
-    print("=" * 100 + "\n")
+    print("=" * 112 + "\n")
 
 
 def audit_closed_loop() -> None:
@@ -123,13 +151,15 @@ def audit_closed_loop() -> None:
     init_decision_table(conn)
     cur = conn.cursor()
     cur.execute("""
-        SELECT id, metric_name, metric_sql, target_val, review_date, status
+        SELECT id, metric_name, metric_sql, baseline_val, target_val,
+               metric_direction, review_date, status
         FROM decision_audit_trail WHERE status = 'IN_PROGRESS' AND metric_sql != '';
     """)
     rows = cur.fetchall()
 
     today_str = datetime.now().strftime("%Y-%m-%d")
     updates = []
+    no_data = 0
 
     for r in rows:
         actual = None
@@ -141,14 +171,19 @@ def audit_closed_loop() -> None:
             print(f"[!] Decision #{r['id']}: lỗi chạy metric_sql - {e}")
             continue
 
+        direction = r["metric_direction"] or "higher"
         if actual is not None:
-            if actual >= r["target_val"]:
+            if is_achieved(actual, r["target_val"], direction):
                 new_status = "ACHIEVED"
             elif today_str > r["review_date"]:
                 new_status = "MISSED"
             else:
                 new_status = "IN_PROGRESS"
             updates.append((actual, new_status, r["id"]))
+        elif today_str > r["review_date"]:
+            # Quá hạn nhưng metric_sql không trả về số: không thể kết luận đạt.
+            updates.append((None, "NO_DATA", r["id"]))
+            no_data += 1
 
     if updates:
         with conn:
@@ -156,6 +191,8 @@ def audit_closed_loop() -> None:
                 UPDATE decision_audit_trail SET actual_val = ?, status = ? WHERE id = ?;
             """, updates)
         print(f"[OK] Đã đối soát {len(updates)} quyết định với số liệu Data Mart.")
+        if no_data:
+            print(f"[!] {no_data} quyết định quá hạn nhưng chưa có số liệu (NO_DATA).")
     else:
         print("[INFO] Không có quyết định nào có metric_sql hợp lệ hoặc đến hạn đối soát.")
     conn.close()
@@ -172,6 +209,8 @@ def main():
     parser.add_argument("--metric-sql", type=str, default="", help="SELECT trả về 1 giá trị số để tự động đối soát")
     parser.add_argument("--baseline", type=float, default=0.0, help="Giá trị mốc ban đầu")
     parser.add_argument("--target", type=float, default=0.0, help="Giá trị mục tiêu cam kết")
+    parser.add_argument("--direction", choices=("higher", "lower"), default="higher",
+                        help="Chiều tốt: higher (cao hơn tốt) hoặc lower (thấp hơn tốt)")
     parser.add_argument("--days", type=int, default=14, help="Số ngày hẹn đối soát")
     parser.add_argument("--notes", type=str, default="", help="Ghi chú bối cảnh quyết định")
     args = parser.parse_args()
@@ -181,7 +220,7 @@ def main():
             print("[!] Cần --metric khi --add.")
             sys.exit(1)
         add_decision(args.domain, args.add, args.metric, args.baseline, args.target,
-                     args.metric_sql, args.days, args.notes)
+                     args.metric_sql, args.days, args.notes, args.direction)
     elif args.audit:
         audit_closed_loop()
     else:

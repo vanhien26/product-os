@@ -15,7 +15,7 @@ Mọi báo cáo phân tích phải theo format What -> So What -> Now What:
 ## 2. CẤM KỴ
 
 - Không số liệu trần trụi không có điểm quy chiếu.
-- Không En Dash (–) / Em Dash (—); chỉ dùng hyphen (-), hai chấm, hoặc tách câu.
+- Không dùng ký tự En Dash hoặc Em Dash; chỉ dùng hyphen (-), hai chấm, hoặc tách câu.
 - Không nhãn ưu tiên viết tắt (kiểu P-kèm-số); trình bày theo thứ tự logic.
 - Không từ ngữ sáo rỗng/văn mẫu AI (guard bởi `scripts/guard_vocabulary.py`).
 - Không đưa số liệu không truy được về nguồn; ghi `[cần verify]` thay vì bịa.

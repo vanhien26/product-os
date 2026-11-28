@@ -7,12 +7,16 @@ Yêu cầu:
     quyền Full/Restricted) hoặc OAuth credentials.
   - Env vars:
       GSC_SITE_URL               : property URL dạng sc-domain:example.com hoặc https://example.com/
-      GOOGLE_APPLICATION_CREDENTIALS : đường dẫn service account JSON
+      GOOGLE_APPLICATION_CREDENTIALS : đường dẫn file service account JSON
         (hoặc GSC_CREDENTIALS_PATH - script ưu tiên biến này)
 
 API: searchanalytics.query, dimensions [date, query] (+ page nếu --with-page).
 Chunk theo tháng để tránh vượt rowLimit 25.000; phân trang bằng startRow.
 CTR từ API là phân số 0-1 -> chuẩn hóa về phần trăm (0-100), ghi meta.gsc_ctr_unit.
+
+Chống sai số:
+  - Mỗi chunk tháng là replace idempotent: xóa đúng range trước khi ghi.
+  - Không ingest vào DB sample; dataset_mode chỉ chuyển 'real' khi có dữ liệu.
 
 Usage:
     ./.venv/bin/python packs/web-analytics/ingest_gsc_api.py --start 2026-10-01 --end 2026-11-15
@@ -26,6 +30,8 @@ import sys
 from calendar import monthrange
 from datetime import date, timedelta
 from pathlib import Path
+
+from _ingest_common import ensure_not_sample
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DB_PATH = REPO_ROOT / "07_ANALYTICS" / "data" / "analytics.sqlite"
@@ -41,6 +47,16 @@ def month_chunks(start: date, end: date):
         last = min(end, date(cur.year, cur.month, monthrange(cur.year, cur.month)[1]))
         yield cur, last
         cur = last + timedelta(days=1)
+
+
+def normalize_ctr(raw) -> float:
+    """Chuẩn hóa CTR về phần trăm (0-100).
+
+    GSC API trả phân số 0-1. Nếu nguồn đã trả phần trăm (>1) thì giữ nguyên
+    để tránh nhân đôi sai đơn vị.
+    """
+    value = float(raw or 0)
+    return round(value * 100, 4) if 0 <= value <= 1 else round(value, 4)
 
 
 def build_service():
@@ -59,7 +75,7 @@ def build_service():
     cred_path = os.environ.get("GSC_CREDENTIALS_PATH") or os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
     if not cred_path or not Path(cred_path).is_file():
         print("[!] Thiếu credentials. Set GSC_CREDENTIALS_PATH hoặc GOOGLE_APPLICATION_CREDENTIALS")
-        print("    trỏ tới service account JSON đã được add vào GSC property.")
+        print("    trỏ tới file service account JSON đã được add vào GSC property.")
         sys.exit(1)
 
     creds = service_account.Credentials.from_service_account_file(cred_path, scopes=[SCOPE])
@@ -88,13 +104,21 @@ def query_range(service, site: str, start: date, end: date, with_page: bool):
 
 
 def ingest(start: date, end: date, with_page: bool) -> int:
+    if start > end:
+        print(f"[!] --start ({start}) phải trước hoặc bằng --end ({end}).")
+        return 1
     if not DB_PATH.exists():
         print("[!] Chưa có DB. Chạy ./setup.sh trước.")
-        sys.exit(1)
+        return 1
+
+    conn = sqlite3.connect(DB_PATH)
+    if not ensure_not_sample(conn):
+        conn.close()
+        return 1
 
     service, site = build_service()
-    conn = sqlite3.connect(DB_PATH)
     total = 0
+    dimensions = "date,query,page" if with_page else "date,query"
 
     for c_start, c_end in month_chunks(start, end):
         raw = query_range(service, site, c_start, c_end, with_page)
@@ -106,26 +130,49 @@ def ingest(start: date, end: date, with_page: bool) -> int:
             page = keys[2] if with_page and len(keys) > 2 else ""
             clicks = int(r.get("clicks", 0))
             impressions = int(r.get("impressions", 0))
-            ctr = round(float(r.get("ctr", 0)) * 100, 4)
+            ctr = normalize_ctr(r.get("ctr", 0))
             position = float(r.get("position", 0))
             rows.append((d, query, clicks, impressions, ctr, position, page))
 
         with conn:
-            conn.executemany(
-                "INSERT OR REPLACE INTO fact_search_daily "
-                "(date, keyword, clicks, impressions, ctr, position, page) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+            conn.execute(
+                "DELETE FROM fact_search_daily WHERE date BETWEEN ? AND ?",
+                (c_start.isoformat(), c_end.isoformat()))
+            if rows:
+                conn.executemany(
+                    "INSERT INTO fact_search_daily "
+                    "(date, keyword, clicks, impressions, ctr, position, page) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
         total += len(rows)
         print(f"  [+] {c_start} -> {c_end}: {len(rows)} rows")
 
     with conn:
-        conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('dataset_mode', 'real')")
-        conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('last_ingest_at', datetime('now'))")
-        conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('gsc_source', 'api')")
-        conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('gsc_ctr_unit', 'percent')")
+        conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('gsc_source', 'api')")
+        conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('gsc_ctr_unit', 'percent')")
+        conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('gsc_dimensions', ?)",
+            (dimensions,))
+        conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('gsc_last_range', ?)",
+            (f"{start.isoformat()}/{end.isoformat()}",))
+        conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES "
+            "('last_ingest_attempt_at', datetime('now'))")
+        if total > 0:
+            conn.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES "
+                "('last_ingest_at', datetime('now'))")
+            conn.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES "
+                "('dataset_mode', 'real')")
     conn.close()
 
-    print(f"[+] Hoàn tất: {total} bản ghi -> fact_search_daily | dataset_mode='real'")
+    if total > 0:
+        print(f"[+] Hoàn tất: {total} bản ghi -> fact_search_daily | dataset_mode='real'")
+    else:
+        print("[!] Không có bản ghi nào. Giữ nguyên dataset_mode hiện tại.")
     return 0
 
 
@@ -138,15 +185,22 @@ def main() -> int:
                         help="Thêm dimension page (nhiều rows hơn, chi tiết hơn)")
     args = parser.parse_args()
 
-    if args.days:
+    if args.days is not None:
+        if args.days < 1:
+            print("[!] --days phải >= 1.")
+            return 1
         end = date.today() - timedelta(days=3)  # GSC data trễ ~2-3 ngày
         start = end - timedelta(days=args.days - 1)
     elif args.start and args.end:
-        start = date.fromisoformat(args.start)
-        end = date.fromisoformat(args.end)
+        try:
+            start = date.fromisoformat(args.start)
+            end = date.fromisoformat(args.end)
+        except ValueError:
+            print("[!] Ngày phải đúng định dạng YYYY-MM-DD.")
+            return 1
     else:
         print("[!] Cần --start/--end hoặc --days N")
-        sys.exit(1)
+        return 1
 
     return ingest(start, end, args.with_page)
 

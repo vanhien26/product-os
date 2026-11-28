@@ -22,7 +22,7 @@ repository_boundary: "."
 entries:
   # --- Agent Governance ---
   - id: agent_operating_contract
-    path: AGENT_OPERATING_CONTRACT.md
+    path: 00_HARNESS_CORE/AGENT_OPERATING_CONTRACT.md
     domain: agent_governance
     type: operating_contract
     authority: primary

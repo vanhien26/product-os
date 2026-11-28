@@ -24,3 +24,4 @@ Hệ thống có 2 lớp ghi quyết định, phân vai rõ ràng - KHÔNG trùn
 |---|---|---|---|---|
 | **2026-11-20** | **Kiến trúc Quản trị / Product OS** | Áp dụng mô hình Local Data Mart bằng SQLite và phân tầng tri thức Markdown | Loại bỏ phụ thuộc vào các công cụ SaaS đắt đỏ, đảm bảo tốc độ tra cứu dưới 0.2 giây và bảo mật dữ liệu tuyệt đối trên máy cục bộ. | Product Lead |
 | **2026-11-20** | **Quy chuẩn Tư duy / Agent** | Chuẩn hóa quy trình phản biện 3 tầng What-So What-Now What và kích hoạt Trợ lý Klaus | Ngăn chặn việc đưa ra báo cáo số liệu vô hồn và các tính năng thiếu tính khả thi; bắt buộc mọi đề xuất phải có bằng chứng đối chứng. | Product Lead |
+| **2026-11-23** | **Kiến trúc Quản trị / Product OS** | Đưa repo về trạng thái template gốc; xóa `STRATEGY_2027.md` khỏi worktree tại commit b130465 | Tách kernel khỏi instance; nội dung chiến lược cũ vẫn truy được trong git history (commit 9980ca2). Cần khôi phục nếu muốn tiếp tục kế hoạch 2027. | Product Lead |

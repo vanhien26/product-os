@@ -15,8 +15,8 @@ cp -r _template_pack packs/<ten-du-an>
 
 ## Ví dụ pack
 
-- `packs/momo-web/` - pack cho Web Platform MoMo (SEO/GEO, W2A funnel, GA4/GSC adapters)
-- `packs/<side-project>/` - pack cho side project bất kỳ
+- `packs/<ten-du-an>/` - pack cho một web product bất kỳ (SEO/GEO, W2A funnel, GA4/GSC/GTM adapters)
+- `packs/backend-mcp/` - pack truy cập backend/CMS qua MCP (WooCommerce, Haravan, Sapo, Strapi...)
 
 ## Lưu ý
 

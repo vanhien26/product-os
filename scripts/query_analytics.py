@@ -12,6 +12,7 @@ Tự động phát hiện dataset_mode trong bảng meta:
 import sys
 import sqlite3
 import argparse
+from datetime import datetime
 from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent.parent / "07_ANALYTICS" / "data" / "analytics.sqlite"
@@ -56,6 +57,28 @@ def has_funnel_data(conn: sqlite3.Connection) -> bool:
         return False
 
 
+def fmt_int(value) -> str:
+    """Format số nguyên, None thành 0 để không crash khi feature chưa có fact."""
+    return f"{value:,}" if value is not None else "0"
+
+
+def fmt_pct(value) -> str:
+    """Format phần trăm, None thành N/A thay vì crash."""
+    return f"{value:.2f}%" if value is not None else "N/A"
+
+
+def parse_ts(value):
+    """Parse timestamp từ meta (SQLite datetime hoặc ISO), trả None nếu lỗi."""
+    if not value:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(value, fmt)
+        except ValueError:
+            continue
+    return None
+
+
 def query_summary() -> None:
     conn = get_db_connection()
     mode = get_dataset_mode(conn)
@@ -81,9 +104,9 @@ def query_summary() -> None:
     print(f"{'MÃ TÍNH NĂNG':<18} | {'TÊN TÍNH NĂNG':<25} | {'VÙNG':<12} | {'VISITS':>8} | {'CONV':>6} | {'CVR %':>7}")
     print("-" * 85)
     for r in rows:
-        visits_str = f"{r['total_visits']:,}" if r["total_visits"] else "0"
-        conv_str = f"{r['total_conversions']:,}" if r["total_conversions"] else "0"
-        cvr_str = f"{r['end_to_end_cvr_pct']:.2f}%" if r["end_to_end_cvr_pct"] is not None else "N/A"
+        visits_str = fmt_int(r["total_visits"])
+        conv_str = fmt_int(r["total_conversions"])
+        cvr_str = fmt_pct(r["end_to_end_cvr_pct"])
         print(f"{r['feature_id']:<18} | {r['feature_name'][:25]:<25} | {r['zone']:<12} | {visits_str:>8} | {conv_str:>6} | {cvr_str:>7}")
     print("=" * 85 + "\n")
 
@@ -110,14 +133,14 @@ def query_funnel(feature_id: str) -> None:
     print("\n" + "=" * 60)
     print(f" PHỄU CHUYỂN ĐỔI CHI TIẾT: {row['feature_name']} ({feature_id})")
     print("=" * 60)
-    print(f" 1. Lượt tiếp cận (Visits)         : {row['total_visits']:,}")
-    print(f"    └── Tỷ lệ tương tác            : {row['engagement_cvr_pct']:.2f}%")
-    print(f" 2. Tương tác sâu (Engaged)        : {row['total_engagements']:,}")
-    print(f"    └── Tỷ lệ chuyển đổi hành động : {row['conversion_cvr_pct']:.2f}%")
-    print(f" 3. Hoàn tất chuyển đổi (Conv)     : {row['total_conversions']:,}")
-    print(f" 4. Phát sinh giá trị / Giao dịch  : {row['total_value_events']:,}")
+    print(f" 1. Lượt tiếp cận (Visits)         : {fmt_int(row['total_visits'])}")
+    print(f"    └── Tỷ lệ tương tác            : {fmt_pct(row['engagement_cvr_pct'])}")
+    print(f" 2. Tương tác sâu (Engaged)        : {fmt_int(row['total_engagements'])}")
+    print(f"    └── Tỷ lệ chuyển đổi hành động : {fmt_pct(row['conversion_cvr_pct'])}")
+    print(f" 3. Hoàn tất chuyển đổi (Conv)     : {fmt_int(row['total_conversions'])}")
+    print(f" 4. Phát sinh giá trị / Giao dịch  : {fmt_int(row['total_value_events'])}")
     print("-" * 60)
-    print(f" [*] TỶ LỆ CHUYỂN ĐỔI TOÀN PHỄU    : {row['end_to_end_cvr_pct']:.2f}%")
+    print(f" [*] TỶ LỆ CHUYỂN ĐỔI TOÀN PHỄU    : {fmt_pct(row['end_to_end_cvr_pct'])}")
     print("=" * 60 + "\n")
 
 
@@ -130,22 +153,49 @@ def query_check_dataset() -> None:
         last_ingest = row["value"] if row else "chưa từng ingest"
     except sqlite3.Error:
         last_ingest = "không đọc được"
+    try:
+        row = conn.execute(
+            "SELECT value FROM meta WHERE key='last_ingest_attempt_at'").fetchone()
+        last_attempt = row["value"] if row else "chưa có"
+    except sqlite3.Error:
+        last_attempt = "không đọc được"
+    try:
+        row = conn.execute(
+            "SELECT value FROM meta WHERE key='gsc_ctr_unit'").fetchone()
+        ctr_unit = row["value"] if row else "chưa khai báo"
+    except sqlite3.Error:
+        ctr_unit = "không đọc được"
+
     counts = {}
-    for t in ("dim_features", "fact_funnel_daily", "dim_search_demand"):
+    for t in ("dim_features", "fact_funnel_daily", "fact_search_daily",
+              "fact_commerce_daily", "dim_search_demand", "decision_audit_trail"):
         try:
             counts[t] = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
         except sqlite3.Error:
             counts[t] = "n/a"
     conn.close()
+
     print("\n[*] KIỂM TRA DATASET:")
     print(f"    dataset_mode   : {mode}")
     print(f"    last_ingest_at : {last_ingest}")
+    print(f"    last_attempt   : {last_attempt}")
+    print(f"    gsc_ctr_unit   : {ctr_unit}")
     for t, c in counts.items():
         print(f"    {t:<22}: {c}")
+
+    ingested_at = parse_ts(last_ingest)
+    if ingested_at is not None:
+        age_days = (datetime.now() - ingested_at).days
+        print(f"    độ mới         : {age_days} ngày")
+        if age_days > 7:
+            print("[!] Dữ liệu có thể stale (>7 ngày). Chạy lại ingest trước khi kết luận.")
+
     if mode == "sample":
         print("[!] SAMPLE DATA - random, CẤM dùng kết luận kinh doanh.")
     elif mode == "empty":
         print("[i] Chưa có dữ liệu. Nạp qua adapter hoặc: ./.venv/bin/python 07_ANALYTICS/init_db.py --reset --sample")
+    elif mode == "real" and counts.get("fact_funnel_daily") == 0 and counts.get("fact_search_daily") == 0:
+        print("[!] dataset_mode='real' nhưng chưa có fact row nào. Kiểm tra lại adapter.")
     print()
 
 

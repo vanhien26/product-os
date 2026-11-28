@@ -43,6 +43,17 @@ funnel_stages:
     name: "{{FUNNEL_STAGE_4}}"
     metric: "value_events"
 
+# Từ khóa seed cho bảng dim_search_demand (ngoài số liệu GSC tự nhiên).
+# Chuỗi phân cách bởi dấu phẩy; agent dùng để seed dim_search_demand khi onboarding.
+search_demand_keywords: "{{SEARCH_DEMAND_KEYWORDS}}"
+
+# Pipeline ingest định kỳ - agent/scheduler đọc để chạy adapter đúng nhịp.
+ingest:
+  ga4_backfill_days: "{{GA4_BACKFILL_DAYS}}"   # số ngày lịch sử nạp GA4 lần đầu
+  gsc_backfill_days: "{{GSC_BACKFILL_DAYS}}"   # số ngày lịch sử nạp GSC lần đầu
+  cadence: "{{INGEST_CADENCE}}"                # daily | weekly | manual
+  report_cadence: "{{REPORT_CADENCE}}"         # weekly | monthly | on_demand
+
 # Nguồn dữ liệu (data sources) - khai báo để agent biết ingest từ đâu.
 # Với dự án web, stack chuẩn là GA4 + GSC + GTM (xem packs/web-analytics/).
 # Mỗi dự án tự viết adapter trong scripts/ hoặc packs/<domain>/.
@@ -52,24 +63,40 @@ data_sources:
   ga4:
     enabled: "{{GA4_ENABLED}}"
     property_id: "{{GA4_PROPERTY_ID}}"   # GA4 Property ID (số, không gồm 'G-')
+    measurement_id: "{{GA4_MEASUREMENT_ID}}"  # G-XXXXXXX - verify codebase đang bắn đúng data stream
+    timezone: "{{GA4_TIMEZONE}}"         # timezone property GA4 (vd: Asia/Saigon) - ảnh hưởng daily aggregate
+    currency: "{{GA4_CURRENCY}}"         # currency property GA4 (VND/USD/EUR) - kiểm soát đơn vị cột revenue_vnd
     ingest_method: "{{GA4_INGEST_METHOD}}"  # api | csv_export | none
     api_adapter: "packs/web-analytics/ingest_ga4_api.py"
     csv_adapter: "packs/web-analytics/ingest_ga4_csv.py"
     event_map: "packs/web-analytics/ga4_event_map.yaml"  # copy từ ga4_event_map.example.yaml
     credentials_env: "GA4_CREDENTIALS_PATH"  # hoặc GOOGLE_APPLICATION_CREDENTIALS
+    service_account_email: "{{GA4_SA_EMAIL}}"  # email SA riêng của dự án (audit; mỗi dự án 1 SA, không share)
     target_table: "fact_funnel_daily"
   gsc:
     enabled: "{{GSC_ENABLED}}"
     site_url: "{{GSC_SITE_URL}}"         # sc-domain:... hoặc https://...
+    property_type: "{{GSC_PROPERTY_TYPE}}"  # domain | url_prefix - suy ra từ site_url, xác nhận lại
     ingest_method: "{{GSC_INGEST_METHOD}}"  # api | csv_export | none
     api_adapter: "packs/web-analytics/ingest_gsc_api.py"
     csv_adapter: "packs/web-analytics/ingest_gsc_csv.py"
     credentials_env: "GSC_CREDENTIALS_PATH"   # hoặc GOOGLE_APPLICATION_CREDENTIALS
+    service_account_email: "{{GSC_SA_EMAIL}}"  # email SA riêng của dự án (audit; mỗi dự án 1 SA, không share)
     target_table: "fact_search_daily"
   gtm:
     enabled: "{{GTM_ENABLED}}"
     container_id: "{{GTM_CONTAINER_ID}}"   # GTM-XXXXXX - SSOT định nghĩa event schema
+    export_path: "{{GTM_EXPORT_PATH}}"     # đường dẫn file container export JSON (tham chiếu; để NGOÀI repo)
     role: "event_dictionary"               # GTM định nghĩa event -> GA4 nhận -> adapter ingest
+  # Backend/CMS của dự án truy cập qua MCP server (WordPress/WooCommerce, Strapi,
+  # Haravan, Sapo...). MCP là cầu nối agent <-> backend, KHÔNG phải nguồn ingest trực tiếp:
+  # adapter đọc dữ liệu qua MCP tools/resources rồi ghi vào data mart.
+  mcp:
+    enabled: "{{MCP_ENABLED}}"
+    backend_type: "{{BACKEND_TYPE}}"       # none | wordpress | woocommerce | strapi | haravan | sapo | custom
+    server: "{{MCP_SERVER}}"               # command hoặc URL của MCP server (vd: npx @modelcontextprotocol/... hoặc https://...)
+    credentials_env: "{{MCP_CREDENTIALS_ENV}}"  # tên env var chứa token/credentials (vd: HARAVAN_ACCESS_TOKEN)
+    target_table: "fact_commerce_daily"    # bảng đích trong data mart
   # Ví dụ nguồn khác:
   # - name: "product_analytics"
   #   type: "posthog|mixpanel|internal_db|manual_csv"

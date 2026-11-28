@@ -6,6 +6,15 @@
 # Cấu trúc mỗi step:
 #   kind: metric  -> dùng metric chuẩn GA4 (sessions, engagedSessions, keyEvents...)
 #   kind: event   -> đếm eventCount của 1 event cụ thể (eventName trong GTM/GA4)
+#   filter        -> tùy chọn, scope metric/event theo dimension (pagePath, eventName...)
+#                    dimension/value/match (exact|contains|begins_with|ends_with)
+#
+# Quy tắc chống nhân bản số liệu:
+#   - Map có nhiều feature: mọi step kind=metric BẮT BUỘC có filter.
+#     Nếu không, sessions toàn property sẽ bị gán cho từng feature.
+#   - Revenue phải scope được về feature (revenue.event hoặc revenue.filter).
+#     Hai feature dùng cùng một revenue scope sẽ bị chặn.
+#   - kind=event đã tự scope bằng eventName, không cần filter eventName lặp lại.
 #
 # Quy tắc (xem funnel.md):
 #   - visits       : mẫu số CVR, nên là metric chuẩn (sessions / screenPageViews)
@@ -24,14 +33,23 @@ features:
     category: "pricing"
     zone: "transformation"
     status: "active"
-    revenue: true
+    revenue:
+      event: "purchase"
     steps:
       visits:
         kind: metric
         value: "sessions"
+        filter:
+          dimension: "pagePath"
+          value: "/pricing"
+          match: "contains"
       engagements:
         kind: metric
         value: "engagedSessions"
+        filter:
+          dimension: "pagePath"
+          value: "/pricing"
+          match: "contains"
       conversions:
         kind: event
         value: "pricing_plan_selected"
@@ -49,6 +67,10 @@ features:
       visits:
         kind: metric
         value: "sessions"
+        filter:
+          dimension: "pagePath"
+          value: "/signup"
+          match: "contains"
       engagements:
         kind: event
         value: "onboarding_step_completed"
@@ -58,3 +80,7 @@ features:
       value_events:
         kind: metric
         value: "keyEvents"
+        filter:
+          dimension: "pagePath"
+          value: "/signup"
+          match: "contains"

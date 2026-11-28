@@ -1,0 +1,226 @@
+"""product-os: CLI cho Product OS workspace.
+
+Mô hình sử dụng:
+  1. `product-os init`        - clone template repo vào ./product-os (trong codebase đích)
+  2. `product-os setup`       - tạo .venv + cài deps + init DB trong workspace
+  3. `product-os intake`      - chạy init_project.py hỏi thông tin dự án
+  4. `product-os <lệnh>`      - ingest/dashboard/query/decide/verify...
+
+Workspace root resolve theo thứ tự: --root > $PRODUCT_OS_ROOT > ./product-os > .
+Mọi args sau subcommand được truyền nguyên vẹn cho script tương ứng.
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from .workspace import find_workspace
+
+DEFAULT_REPO = os.environ.get(
+    "PRODUCT_OS_REPO", "https://github.com/YOUR_ORG/product_os.git")
+
+
+def run_script(ws: Path, rel: str, args: list) -> int:
+    script = ws / rel
+    if not script.is_file():
+        print(f"[!] Không thấy script: {rel} trong workspace {ws}")
+        return 1
+    return subprocess.call([sys.executable, str(script), *args], cwd=ws)
+
+
+def run_bash(ws: Path, rel: str) -> int:
+    script = ws / rel
+    if not script.is_file():
+        print(f"[!] Không thấy {script}")
+        return 1
+    return subprocess.call(["bash", str(script)], cwd=ws)
+
+
+def _no_workspace() -> int:
+    print("[!] Không tìm thấy Product OS workspace.")
+    print("    Chạy trong thư mục chứa ./product-os hoặc repo đã instantiate,")
+    print("    hoặc truyền --root <đường_dẫn> / set PRODUCT_OS_ROOT.")
+    print("    Chưa có workspace? Chạy: product-os init --repo <git-url>")
+    return 1
+
+
+def ws_or_fail(root: str) -> Path:
+    ws = find_workspace(root)
+    if not ws:
+        _no_workspace()
+    return ws
+
+
+# ------------------------------------------------------------------ commands
+
+def cmd_init(rest: list) -> int:
+    p = argparse.ArgumentParser(prog="product-os init")
+    p.add_argument("--repo", default="", help="Git URL template (hoặc env PRODUCT_OS_REPO)")
+    p.add_argument("--ref", default="", help="Branch/tag/ref cụ thể")
+    p.add_argument("--dir", default="product-os", help="Tên thư mục workspace")
+    args = p.parse_args(rest)
+
+    target = Path(args.dir).expanduser().resolve()
+    if (target / "config.yaml").exists():
+        print(f"[!] {target} đã là workspace. Dùng `product-os intake` để cấu hình.")
+        return 1
+    repo = args.repo or DEFAULT_REPO
+    if "YOUR_ORG" in repo:
+        print("[!] Chưa cấu hình repo URL. Truyền --repo <git-url> hoặc set PRODUCT_OS_REPO.")
+        return 1
+    target.parent.mkdir(parents=True, exist_ok=True)
+    print(f"[*] Clone template: {repo} -> {target}")
+    rc = subprocess.call(["git", "clone", "--depth", "1", repo, str(target)])
+    if rc != 0:
+        print("[!] Clone thất bại. Kiểm tra URL/network.")
+        return rc
+    if args.ref:
+        subprocess.call(["git", "-C", str(target), "fetch", "--depth", "1",
+                         "origin", args.ref])
+        subprocess.call(["git", "-C", str(target), "checkout", "FETCH_HEAD"])
+    print(f"[+] Workspace sẵn sàng: {target}")
+    print("    Tiếp theo: product-os setup && product-os intake")
+    return 0
+
+
+def cmd_setup(root: str, rest: list) -> int:
+    ws = ws_or_fail(root)
+    if not ws:
+        return 1
+    setup = ws / "setup.sh"
+    if not setup.is_file():
+        print(f"[!] Không thấy {setup}")
+        return 1
+    return subprocess.call(["bash", str(setup)], cwd=ws)
+
+
+def cmd_intake(root: str, rest: list) -> int:
+    ws = ws_or_fail(root)
+    return run_script(ws, "scripts/init_project.py", rest) if ws else 1
+
+
+INGEST_SCRIPTS = {
+    "ga4": "packs/web-analytics/ingest_ga4_api.py",
+    "gsc": "packs/web-analytics/ingest_gsc_api.py",
+    "gtm": "packs/web-analytics/ingest_gtm_export.py",
+    "ga4-csv": "packs/web-analytics/ingest_ga4_csv.py",
+    "gsc-csv": "packs/web-analytics/ingest_gsc_csv.py",
+}
+
+
+def cmd_ingest(root: str, rest: list) -> int:
+    ws = ws_or_fail(root)
+    if not ws:
+        return 1
+    if not rest:
+        print(f"[!] Thiếu nguồn. Chọn: {', '.join(INGEST_SCRIPTS)}")
+        return 1
+    source, args = rest[0], rest[1:]
+    script = INGEST_SCRIPTS.get(source)
+    if not script:
+        print(f"[!] Nguồn '{source}' không hợp lệ. Chọn: {', '.join(INGEST_SCRIPTS)}")
+        return 1
+    if source in ("ga4-csv", "gsc-csv") and not args:
+        print("[!] Cần truyền đường dẫn file CSV: product-os ingest ga4-csv <file.csv>")
+        return 1
+    return run_script(ws, script, args)
+
+
+def cmd_dashboard(root: str, rest: list) -> int:
+    ws = ws_or_fail(root)
+    return run_script(ws, "scripts/build_dashboard.py", rest) if ws else 1
+
+
+def cmd_passthrough(root: str, script_rel: str, rest: list) -> int:
+    ws = ws_or_fail(root)
+    return run_script(ws, script_rel, rest) if ws else 1
+
+
+def cmd_doctor(root: str, rest: list) -> int:
+    ws = ws_or_fail(root)
+    if not ws:
+        return 1
+    print(f"[*] Workspace: {ws}")
+    rc = run_script(ws, "scripts/check_project_state.py", rest)
+    print("\n[*] Biến môi trường credentials:")
+    for var in ("GA4_PROPERTY_ID", "GA4_CREDENTIALS_PATH", "GSC_SITE_URL",
+                "GSC_CREDENTIALS_PATH", "GTM_CONTAINER_ID"):
+        val = os.environ.get(var)
+        print(f"    {var:<24}: {'đã set' if val else 'chưa set'}")
+    return rc
+
+
+def cmd_mcp(root: str, rest: list) -> int:
+    """Chạy MCP server stdio trong workspace."""
+    ws = ws_or_fail(root)
+    if not ws:
+        return 1
+    env = dict(os.environ)
+    env["PRODUCT_OS_ROOT"] = str(ws)
+    return subprocess.call(
+        [sys.executable, "-m", "product_os.mcp_server"],
+        cwd=ws, env=env)
+
+
+DISPATCH = {
+    "init": lambda root, rest: cmd_init(rest),
+    "setup": cmd_setup,
+    "intake": cmd_intake,
+    "ingest": cmd_ingest,
+    "dashboard": cmd_dashboard,
+    "query": lambda root, rest: cmd_passthrough(root, "scripts/query_analytics.py", rest),
+    "decide": lambda root, rest: cmd_passthrough(root, "scripts/track_decisions.py", rest),
+    "prioritize": lambda root, rest: cmd_passthrough(root, "scripts/prioritize_initiatives.py", rest),
+    "verify": lambda root, rest: (lambda ws: run_bash(ws, "scripts/verify.sh") if ws else 1)(ws_or_fail(root)),
+    "doctor": cmd_doctor,
+    "knowledge-check": lambda root, rest: cmd_passthrough(
+        root, "scripts/check_knowledge_freshness.py", rest),
+    "mcp": lambda root, rest: cmd_mcp(root, rest),
+}
+
+USAGE = """product-os - Product OS CLI
+
+  init [--repo URL] [--ref REF] [--dir NAME]   Clone template -> ./product-os
+  setup                                        Tạo .venv + deps + init DB
+  intake [args]                                Hỏi thông tin dự án -> config.yaml
+  ingest <ga4|gsc|gtm|ga4-csv|gsc-csv> [args]  Nạp dữ liệu
+  dashboard [args]                             Sinh dashboard.html
+  query [args]                                 Truy vấn data mart
+  decide [args]                                Decision log (track_decisions.py)
+  prioritize [args]                            Xếp hạng initiatives RICE
+  verify                                       Smoke test kernel
+  doctor                                       Trạng thái workspace + env credentials
+  knowledge-check [args]                       Kiểm tra độ mới tri thức
+  mcp                                          Chạy MCP server (stdio) - agent "Product OS"
+
+Global: --root <dir> đặt ở bất kỳ đâu (hoặc env PRODUCT_OS_ROOT).
+Mọi args sau subcommand truyền nguyên vẹn cho script workspace.
+"""
+
+
+def main() -> int:
+    argv = sys.argv[1:]
+    root = ""
+    if "--root" in argv:
+        i = argv.index("--root")
+        if i + 1 >= len(argv):
+            print("[!] --root cần giá trị")
+            return 2
+        root = argv[i + 1]
+        del argv[i:i + 2]
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0 if argv else 2
+    cmd, rest = argv[0], argv[1:]
+    handler = DISPATCH.get(cmd)
+    if not handler:
+        print(f"[!] Lệnh không biết: {cmd}\n")
+        print(USAGE)
+        return 2
+    return handler(root, rest)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

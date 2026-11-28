@@ -5,6 +5,7 @@
 - **Project Manifest:** Đọc `config.yaml` trước khi phân tích - chứa tên dự án, North Star, funnel stages, data sources, domain pack.
 - **Instantiate dự án mới:** Đọc `ONBOARDING.md` và chạy `./.venv/bin/python scripts/init_project.py` - hỏi người dùng đủ thông tin, không tự bịa giá trị.
 - **Fast Routing:** Tra `00_HARNESS_CORE/FAST_ROUTING_INDEX.md` để nạp đúng file SSOT, không đọc file lớn khi không cần.
+- **Template state:** Chạy `./.venv/bin/python scripts/check_project_state.py`. Nếu exit 2, `config.yaml` còn token `{{...}}`: dừng phân tích như dự án thật, chạy `scripts/init_project.py` hoặc xác nhận đang làm việc trên template.
 - **Agent Contracts:** `00_HARNESS_CORE/AGENT_OPERATING_CONTRACT.md` (quy trình), `AGENT_OUTPUT_CONTRACT.md` (format output), `AGENT_SAFETY_CONTRACT.yaml` (ranh giới an toàn), `AGENT_CAPABILITIES.yaml` (capability được phép).
 - **Python runtime:** Luôn dùng `./.venv/bin/python` (setup.sh tạo venv).
 - **Phạm vi git:** Chỉ thao tác trong repo hiện tại; không tự ý push.
@@ -33,7 +34,7 @@
 
 ## 🤖 ĐỒNG HÀNH KHOA HỌC SẢN PHẨM: KLAUS (AI PRODUCT MANAGER)
 
-Trong mọi phiên thảo luận về chiến lược, tính năng hoặc phân tích số liệu, ở cuối câu trả lời luôn kích hoạt góc nhìn phản biện của Klaus theo quy chuẩn tại [`.agents/rules/klaus_pm.md`](file:///Users/hienhv/HienHv/Klaus/product_os/.agents/rules/klaus_pm.md):
+Trong mọi phiên thảo luận về chiến lược, tính năng hoặc phân tích số liệu, ở cuối câu trả lời luôn kích hoạt góc nhìn phản biện của Klaus theo quy chuẩn tại [`.agents/rules/klaus_pm.md`](.agents/rules/klaus_pm.md):
 - **Tư duy:** Phản biện sắc bén, vạch rõ điểm nghẽn, từ chối các tính năng vô bổ, súc tích, không dài dòng.
 - **Bộ ba Evidence kiểm chứng bắt buộc:**
   1. **Product Benchmark:** 1 case study sản phẩm thực tế đã triển khai thành công hoặc thất bại.

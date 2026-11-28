@@ -18,6 +18,12 @@ Kernel schema cố định 4 bước. Với dự án web, map funnel kinh doanh 
 2. Mỗi bước phải là tập con của bước trước (funnel thực sự lồng nhau), nếu không CVR >100% sẽ phá vỡ ý nghĩa.
 3. `revenue_vnd` chỉ điền khi có doanh thu thật; đổi tên cột/đơn vị trong schema nếu dự án dùng currency khác.
 4. Event trung gian (step_2) chọn event có ý nghĩa kinh doanh, không chọn pageview thường.
+5. **Scope theo feature:** map có nhiều feature thì mọi metric step phải có filter (`pagePath`, `eventName`...).
+   Không scope metric toàn property cho từng feature.
+6. **Scope revenue:** revenue phải gắn với event hoặc filter riêng của feature. Không gán purchaseRevenue
+   toàn property cho nhiều feature.
+7. **Không trộn đơn vị đo:** sessions là session-level, eventCount là event-level. Trộn hai loại trong cùng
+   phễu sẽ làm CVR vượt 100%; adapter in cảnh báo, người đọc phải kiểm tra lại map.
 
 ## Ví dụ: site content + conversion
 

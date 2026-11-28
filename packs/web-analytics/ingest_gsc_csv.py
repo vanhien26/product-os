@@ -10,11 +10,14 @@ Hai format được hỗ trợ (tự detect qua header):
 
 Lưu ý format GSC:
   - Date format: YYYY-MM-DD
-  - CTR export thường là phân số thập phân (0.0234) hoặc phần trăm (2.34) -
-    script tự chuẩn hóa về phần trăm (0-100) và ghi meta.gsc_ctr_unit.
+  - CTR export thường là phân số thập phân (0.0234), phần trăm kèm ký hiệu
+    (2.34%) hoặc phần trăm dạng số (2.34). Script chuẩn hóa tất cả về phần
+    trăm (0-100) và ghi meta.gsc_ctr_unit.
   - Position là số thực (thứ hạng trung bình weighted theo impressions).
 
 Sau khi nạp, script set meta.dataset_mode='real' và meta.last_ingest_at.
+CSV là nguồn upsert theo (date, keyword, page), không xóa các dòng ngoài file.
+Không ingest vào DB sample.
 
 Usage:
     ./.venv/bin/python packs/web-analytics/ingest_gsc_csv.py <file.csv>
@@ -24,8 +27,9 @@ import argparse
 import csv
 import sqlite3
 import sys
-from datetime import date
 from pathlib import Path
+
+from _ingest_common import ensure_not_sample
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DB_PATH = REPO_ROOT / "07_ANALYTICS" / "data" / "analytics.sqlite"
@@ -34,15 +38,23 @@ REQUIRED = {"Date", "Query", "Clicks", "Impressions", "CTR", "Position"}
 
 
 def norm_ctr(raw: str) -> float:
-    """Chuẩn hóa CTR về phần trăm (0-100). GSC đôi khi export phân số <1."""
-    v = float(raw)
-    return round(v * 100, 4) if 0 <= v <= 1 else round(v, 4)
+    """Chuẩn hóa CTR về phần trăm (0-100).
+
+    - Có hậu tố '%' -> đọc trực tiếp phần trăm.
+    - Không có hậu tố, giá trị 0-1 -> coi là phân số, nhân 100.
+    - Không có hậu tố, giá trị >1 -> coi là phần trăm.
+    """
+    text = str(raw or 0).strip().replace(",", "")
+    if text.endswith("%"):
+        return round(float(text[:-1]), 4)
+    value = float(text)
+    return round(value * 100, 4) if 0 <= value <= 1 else round(value, 4)
 
 
 def ingest(csv_path: str) -> int:
     if not DB_PATH.exists():
         print("[!] Chưa có DB. Chạy ./setup.sh trước.")
-        sys.exit(1)
+        return 1
 
     with open(csv_path, newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
@@ -51,7 +63,7 @@ def ingest(csv_path: str) -> int:
         if missing:
             print(f"[!] CSV thiếu cột: {sorted(missing)}")
             print(f"    Header đọc được: {sorted(fields)}")
-            sys.exit(1)
+            return 1
 
         has_page = "Page" in fields
         rows = []
@@ -71,9 +83,13 @@ def ingest(csv_path: str) -> int:
 
     if not rows:
         print("[!] Không có dòng dữ liệu hợp lệ.")
-        sys.exit(1)
+        return 1
 
     conn = sqlite3.connect(DB_PATH)
+    if not ensure_not_sample(conn):
+        conn.close()
+        return 1
+
     with conn:
         conn.executemany(
             "INSERT OR REPLACE INTO fact_search_daily "
@@ -83,6 +99,8 @@ def ingest(csv_path: str) -> int:
             "INSERT OR REPLACE INTO meta (key, value) VALUES ('dataset_mode', 'real')")
         conn.execute(
             "INSERT OR REPLACE INTO meta (key, value) VALUES ('last_ingest_at', datetime('now'))")
+        conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('gsc_source', 'csv_export')")
         conn.execute(
             "INSERT OR REPLACE INTO meta (key, value) VALUES ('gsc_ctr_unit', 'percent')")
     conn.close()

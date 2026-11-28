@@ -49,10 +49,26 @@ CREATE TABLE IF NOT EXISTS fact_search_daily (
     keyword TEXT NOT NULL,
     clicks INTEGER DEFAULT 0,
     impressions INTEGER DEFAULT 0,
-    ctr REAL DEFAULT 0,               -- click-through rate (0-1 hoặc % tùy nguồn, ghi rõ trong adapter)
+    ctr REAL DEFAULT 0,               -- CTR luôn là phần trăm (0-100); adapter chuẩn hóa, xem meta.gsc_ctr_unit
     position REAL DEFAULT 0,          -- thứ hạng trung bình
     page TEXT DEFAULT '',             -- URL landing tương ứng (nếu nguồn có)
     PRIMARY KEY (date, keyword, page)
+);
+
+-- 3c. Bảng số liệu thương mại/e-commerce từ backend qua MCP (WooCommerce, Haravan,
+-- Sapo, Strapi commerce...). Đây là NGUỒN DOANH THU THẬT - dùng đối soát với
+-- revenue phía GA4 (fact_funnel_daily.revenue_vnd) để phát hiện tracking leak.
+-- Adapter: packs/backend-mcp/ (khai báo theo backend_type trong config.yaml).
+CREATE TABLE IF NOT EXISTS fact_commerce_daily (
+    date DATE NOT NULL,
+    feature_id TEXT NOT NULL,             -- map sang dim_features (product line, store, catalog...)
+    orders INTEGER DEFAULT 0,
+    revenue REAL DEFAULT 0,               -- đơn vị theo cột currency
+    currency TEXT DEFAULT 'VND',
+    source TEXT NOT NULL,                 -- 'woocommerce' | 'haravan' | 'sapo' | 'strapi' | 'mcp:<server>'
+    raw_count INTEGER DEFAULT 0,          -- số bản ghi thô đã đọc (audit)
+    PRIMARY KEY (date, feature_id, source),
+    FOREIGN KEY (feature_id) REFERENCES dim_features(feature_id)
 );
 
 -- 4. Sổ cái đối soát quyết định closed-loop (track_decisions.py quản lý)
@@ -62,6 +78,7 @@ CREATE TABLE IF NOT EXISTS decision_audit_trail (
     domain TEXT NOT NULL,
     decision_name TEXT NOT NULL,
     metric_name TEXT NOT NULL,
+    metric_direction TEXT NOT NULL DEFAULT 'higher',  -- 'higher' = cao hơn tốt, 'lower' = thấp hơn tốt
     metric_sql TEXT DEFAULT '',
     baseline_val REAL NOT NULL,
     target_val REAL NOT NULL,

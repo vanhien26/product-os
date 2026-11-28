@@ -1,0 +1,320 @@
+"""Product OS - MCP server (stdio).
+
+Expose data mart + decision log + knowledge như MCP tools để mọi agent
+(Devin, Claude, Cursor...) truy vấn trực tiếp trong session làm việc.
+
+Chạy: product-os mcp   (workspace resolve như CLI: --root/PID env/./product-os/.)
+
+Tools:
+  product_os_status      - project profile + dataset health tổng quan
+  query_funnel           - funnel metrics theo feature hoặc toàn bộ
+  query_search           - top keywords GSC
+  query_commerce         - doanh thu backend theo source
+  check_dataset          - dataset_mode, độ mới, số dòng từng bảng
+  list_decisions         - decision audit trail
+  log_decision           - ghi quyết định mới vào decision_audit_trail
+  get_project_profile    - config non-secret (project, funnel, sources)
+  search_knowledge       - tìm trong các file knowledge đã đăng ký
+"""
+
+import json
+import os
+import sqlite3
+import sys
+from datetime import datetime
+from pathlib import Path
+
+try:
+    import yaml
+except ImportError:
+    print("[!] Thiếu pyyaml - cài package product-os đúng cách.", file=sys.stderr)
+    sys.exit(1)
+
+try:
+    from mcp.server.fastmcp import FastMCP
+except ImportError:
+    print("[!] Thiếu package 'mcp'. Cài: pip install 'mcp>=1.10'", file=sys.stderr)
+    sys.exit(1)
+
+from .workspace import find_workspace
+
+INSTRUCTIONS = (
+    "Product OS là AI Product Manager agent cho dự án web. "
+    "Dùng các tool product_os_* để đọc funnel GA4, search GSC, commerce backend, "
+    "dataset health, decision log và knowledge base của workspace hiện tại. "
+    "Luôn check_dataset trước khi kết luận số liệu; dataset_mode='sample' "
+    "nghĩa là dữ liệu giả lập, cấm dùng cho quyết định kinh doanh."
+)
+
+mcp = FastMCP("Product OS", instructions=INSTRUCTIONS)
+
+
+def _ws() -> Path:
+    ws = find_workspace(os.environ.get("PRODUCT_OS_ROOT", ""))
+    if not ws:
+        raise RuntimeError(
+            "Không tìm thấy Product OS workspace "
+            "(cần config.yaml + 07_ANALYTICS). Set PRODUCT_OS_ROOT.")
+    return ws
+
+
+def _db() -> sqlite3.Connection:
+    db = _ws() / "07_ANALYTICS" / "data" / "analytics.sqlite"
+    if not db.is_file():
+        raise RuntimeError(f"Chưa có data mart: {db}. Chạy product-os setup trước.")
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _meta(conn) -> dict:
+    try:
+        return {r["key"]: r["value"] for r in
+                conn.execute("SELECT key, value FROM meta")}
+    except sqlite3.Error:
+        return {}
+
+
+def _cfg() -> dict:
+    p = _ws() / "config.yaml"
+    if not p.is_file():
+        return {}
+    try:
+        return yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return {}
+
+
+@mcp.tool()
+def product_os_status() -> dict:
+    """Tổng quan nhanh: project, dataset mode, số dòng các bảng, ingest gần nhất."""
+    ws = _ws()
+    conn = _db()
+    meta = _meta(conn)
+    counts = {}
+    for t in ("dim_features", "fact_funnel_daily", "fact_search_daily",
+              "fact_commerce_daily", "dim_search_demand", "decision_audit_trail"):
+        try:
+            counts[t] = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+        except sqlite3.Error:
+            counts[t] = None
+    conn.close()
+    cfg = _cfg()
+    proj = cfg.get("project") or {}
+    return {
+        "workspace": str(ws),
+        "project": proj.get("name"),
+        "domain": proj.get("domain"),
+        "dataset_mode": meta.get("dataset_mode", "unknown"),
+        "last_ingest_at": meta.get("last_ingest_at"),
+        "table_counts": counts,
+    }
+
+
+@mcp.tool()
+def check_dataset() -> dict:
+    """Sức khỏe dataset: mode (empty/sample/real), độ mới ingest, cảnh báo."""
+    conn = _db()
+    meta = _meta(conn)
+    conn.close()
+    mode = meta.get("dataset_mode", "empty")
+    last = meta.get("last_ingest_at")
+    warnings = []
+    if mode == "sample":
+        warnings.append("DATASET_MODE=SAMPLE: số liệu là random, CẤM dùng kết luận kinh doanh")
+    if mode == "empty":
+        warnings.append("Chưa có dữ liệu - cần ingest qua product-os ingest")
+    if last:
+        try:
+            ts = datetime.fromisoformat(last)
+            age = (datetime.now() - ts).days
+            if age > 2:
+                warnings.append(f"last_ingest_at cách đây {age} ngày - dữ liệu có thể stale")
+        except ValueError:
+            pass
+    return {"dataset_mode": mode, "last_ingest_at": last,
+            "warnings": warnings, "meta": meta}
+
+
+@mcp.tool()
+def query_funnel(feature_id: str = "", days: int = 0) -> list:
+    """Số liệu funnel theo ngày. feature_id để trống = tất cả features.
+    days>0 giới hạn N ngày gần nhất."""
+    conn = _db()
+    sql = """SELECT d.date, f.feature_name, f.category,
+                    d.step_1_visits, d.step_2_engagements,
+                    d.step_3_conversions, d.step_4_value_events, d.revenue_vnd
+             FROM fact_funnel_daily d
+             JOIN dim_features f ON f.feature_id = d.feature_id
+             WHERE 1=1"""
+    params = []
+    if feature_id:
+        sql += " AND d.feature_id = ?"
+        params.append(feature_id)
+    if days and days > 0:
+        sql += " AND d.date >= date('now', ?)"
+        params.append(f"-{days} days")
+    sql += " ORDER BY d.date DESC, f.feature_name LIMIT 500"
+    rows = [dict(r) for r in conn.execute(sql, params)]
+    conn.close()
+    return rows
+
+
+@mcp.tool()
+def query_funnel_summary() -> list:
+    """Tổng hợp funnel per feature: visits -> engagements -> conversions -> value + CVR."""
+    conn = _db()
+    rows = [dict(r) for r in conn.execute("""
+        SELECT f.feature_id, f.feature_name, f.category, f.zone,
+               SUM(d.step_1_visits) visits, SUM(d.step_2_engagements) engagements,
+               SUM(d.step_3_conversions) conversions,
+               SUM(d.step_4_value_events) value_events,
+               SUM(d.revenue_vnd) revenue
+        FROM dim_features f LEFT JOIN fact_funnel_daily d
+          ON f.feature_id = d.feature_id
+        GROUP BY f.feature_id ORDER BY visits DESC""")]
+    conn.close()
+    for r in rows:
+        v = r.get("visits") or 0
+        r["engagement_cvr_pct"] = round((r.get("engagements") or 0) / v * 100, 2) if v else None
+        r["conversion_cvr_pct"] = round((r.get("conversions") or 0) / v * 100, 2) if v else None
+    return rows
+
+
+@mcp.tool()
+def query_search(limit: int = 20) -> list:
+    """Top keywords GSC theo impressions: clicks, impressions, ctr, position TB."""
+    conn = _db()
+    rows = [dict(r) for r in conn.execute("""
+        SELECT keyword, SUM(clicks) clicks, SUM(impressions) impressions,
+               AVG(ctr) ctr, AVG(position) avg_position
+        FROM fact_search_daily GROUP BY keyword
+        ORDER BY impressions DESC LIMIT ?""", (limit,))]
+    conn.close()
+    return rows
+
+
+@mcp.tool()
+def query_commerce() -> list:
+    """Doanh thu backend theo source (woocommerce/haravan/sapo...) - nguồn truth đối soát GA4."""
+    conn = _db()
+    rows = [dict(r) for r in conn.execute("""
+        SELECT source, SUM(orders) orders, SUM(revenue) revenue,
+               MAX(currency) currency, SUM(raw_count) raw_records
+        FROM fact_commerce_daily GROUP BY source""")]
+    conn.close()
+    return rows
+
+
+@mcp.tool()
+def list_decisions(status: str = "") -> list:
+    """Decision audit trail. status: IN_PROGRESS | DONE | OVERDUE | '' = tất cả."""
+    conn = _db()
+    sql = """SELECT id, logged_at, domain, decision_name, metric_name,
+                    metric_direction, metric_sql, baseline_val, target_val,
+                    actual_val, review_date, status, notes
+             FROM decision_audit_trail"""
+    params = []
+    if status:
+        sql += " WHERE status = ?"
+        params.append(status.upper())
+    sql += " ORDER BY review_date"
+    rows = [dict(r) for r in conn.execute(sql, params)]
+    conn.close()
+    return rows
+
+
+@mcp.tool()
+def log_decision(decision_name: str, metric_name: str, baseline_val: float,
+                 target_val: float, review_date: str, metric_sql: str = "",
+                 metric_direction: str = "higher", notes: str = "",
+                 domain: str = "") -> dict:
+    """Ghi quyết định mới vào decision audit trail (closed-loop).
+    review_date dạng YYYY-MM-DD. metric_direction: higher|lower."""
+    ws = _ws()
+    db = ws / "07_ANALYTICS" / "data" / "analytics.sqlite"
+    cfg = _cfg()
+    domain = domain or (cfg.get("project") or {}).get("domain", "")
+    conn = sqlite3.connect(db)
+    cur = conn.execute(
+        """INSERT INTO decision_audit_trail
+           (logged_at, domain, decision_name, metric_name, metric_direction,
+            metric_sql, baseline_val, target_val, review_date, status, notes)
+           VALUES (?,?,?,?,?,?,?, ?,?,'IN_PROGRESS',?)""",
+        (datetime.now().isoformat(timespec="seconds"), domain, decision_name,
+         metric_name, metric_direction, metric_sql, baseline_val, target_val,
+         review_date, notes))
+    conn.commit()
+    new_id = cur.lastrowid
+    conn.close()
+    return {"id": new_id, "status": "IN_PROGRESS",
+            "message": f"Đã log quyết định #{new_id}: {decision_name}"}
+
+
+@mcp.tool()
+def get_project_profile() -> dict:
+    """Project profile non-secret: tên, domain, owner, North Star, funnel stages,
+    trạng thái bật/tắt các nguồn dữ liệu."""
+    cfg = _cfg()
+    ds = cfg.get("data_sources") or {}
+    src = {}
+    for name in ("ga4", "gsc", "gtm", "mcp"):
+        c = ds.get(name) or {}
+        src[name] = {"enabled": c.get("enabled"),
+                     "detail": {k: v for k, v in c.items()
+                                if k not in ("api_adapter", "csv_adapter", "event_map",
+                                             "credentials_env", "service_account_email",
+                                             "export_path")}}
+    return {
+        "project": cfg.get("project"),
+        "north_star": (cfg.get("metrics") or {}).get("north_star"),
+        "funnel_stages": cfg.get("funnel_stages"),
+        "search_demand_keywords": cfg.get("search_demand_keywords"),
+        "ingest": cfg.get("ingest"),
+        "data_sources": src,
+        "ai_pm": cfg.get("ai_pm"),
+    }
+
+
+@mcp.tool()
+def search_knowledge(query: str, limit: int = 10) -> list:
+    """Tìm keyword trong các file knowledge đã đăng ký (registry paths).
+    Trả về path + đoạn trích khớp."""
+    ws = _ws()
+    reg_path = ws / "00_HARNESS_CORE" / "knowledge_registry.yaml"
+    paths = []
+    if reg_path.is_file():
+        try:
+            reg = yaml.safe_load(reg_path.read_text(encoding="utf-8")) or {}
+            paths = [e.get("path") for e in reg.get("entries", []) if e.get("path")]
+        except Exception:
+            paths = []
+    if not paths:
+        paths = ["AGENTS.md", "ONBOARDING.md", "CODEBASE_MANIFEST.md"]
+    q = query.lower()
+    hits = []
+    for rel in paths:
+        f = ws / rel
+        if not f.is_file() or f.suffix not in (".md", ".yaml", ".py"):
+            continue
+        try:
+            text = f.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for i, line in enumerate(text.splitlines(), 1):
+            if q in line.lower():
+                hits.append({"path": rel, "line": i,
+                             "excerpt": line.strip()[:200]})
+                if len(hits) >= limit:
+                    return hits
+    return hits
+
+
+def main() -> int:
+    # Workspace root có thể truyền qua env trước khi server start
+    mcp.run(transport="stdio")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

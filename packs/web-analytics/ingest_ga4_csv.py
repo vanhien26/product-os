@@ -19,6 +19,8 @@ Ví dụ dòng:
   2026-11-01,feat_pricing,Bảng giá,15230,8410,1290,402,12500000
 
 Sau khi nạp, script set meta.dataset_mode='real' và meta.last_ingest_at.
+CSV là nguồn upsert theo (date, feature_id): dòng nào có trong CSV sẽ ghi đè
+dòng đó, không xóa các ngày khác. Không ingest vào DB sample.
 Revenue quy về đơn vị tiền của dự án - khai báo trong config.yaml nếu
 không phải VND và đổi tên cột revenue_vnd trong schema instance.
 
@@ -33,6 +35,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from _ingest_common import ensure_not_sample
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DB_PATH = REPO_ROOT / "07_ANALYTICS" / "data" / "analytics.sqlite"
 
@@ -43,7 +47,7 @@ REQUIRED = ["date", "feature_id", "step_1_visits", "step_2_engagements",
 def ingest(csv_path: str) -> int:
     if not DB_PATH.exists():
         print("[!] Chưa có DB. Chạy ./setup.sh trước.")
-        sys.exit(1)
+        return 1
 
     with open(csv_path, newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
@@ -51,7 +55,7 @@ def ingest(csv_path: str) -> int:
         if missing:
             print(f"[!] CSV thiếu cột: {missing}")
             print(f"    Cần header: {', '.join(REQUIRED)}")
-            sys.exit(1)
+            return 1
 
         features = {}
         rows = []
@@ -69,9 +73,13 @@ def ingest(csv_path: str) -> int:
 
     if not rows:
         print("[!] Không có dòng dữ liệu hợp lệ.")
-        sys.exit(1)
+        return 1
 
     conn = sqlite3.connect(DB_PATH)
+    if not ensure_not_sample(conn):
+        conn.close()
+        return 1
+
     today = date.today().isoformat()
     with conn:
         for fid, name in features.items():

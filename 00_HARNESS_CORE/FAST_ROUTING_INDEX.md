@@ -26,11 +26,13 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Phản biện AI Product Manager (Klaus)** | `.agents/rules/klaus_pm.md` | Kích hoạt bộ ba Evidence kiểm chứng. |
 | **Domain pack mẫu (glossary, adapter)** | `_template_pack/` | Copy thành packs/<domain>/ cho dự án mới. |
 | **Web analytics stack (GA4/GSC/GTM)** | `packs/web-analytics/README.md` | Pack baseline cho dự án web: glossary, funnel map, ingest CSV. |
+| **Backend/CMS qua MCP** | `packs/backend-mcp/README.md` | Contract adapter MCP -> `fact_commerce_daily` + `dim_features` (WooCommerce, Haravan, Sapo, Strapi...). |
 | **Nạp dữ liệu GA4 vào funnel (API)** | `packs/web-analytics/ingest_ga4_api.py` | GA4 Data API + event map -> `fact_funnel_daily`. Env: GA4_PROPERTY_ID, GA4_CREDENTIALS_PATH. |
 | **Nạp dữ liệu GA4 vào funnel (CSV)** | `packs/web-analytics/ingest_ga4_csv.py` | CSV chuẩn hóa -> `fact_funnel_daily`, set dataset_mode='real'. |
 | **Nạp dữ liệu GSC vào search demand (API)** | `packs/web-analytics/ingest_gsc_api.py` | GSC API -> `fact_search_daily`, chunk tháng + phân trang. Env: GSC_SITE_URL, GSC_CREDENTIALS_PATH. |
 | **Nạp dữ liệu GSC vào search demand (CSV)** | `packs/web-analytics/ingest_gsc_csv.py` | CSV export GSC -> `fact_search_daily`. |
 | **Map event GA4 -> funnel** | `packs/web-analytics/ga4_event_map.example.yaml` | Copy thành ga4_event_map.yaml (gitignored) rồi điền. |
+| **Khám phá event từ GTM export** | `packs/web-analytics/ingest_gtm_export.py` | Đọc container export JSON -> `ga4_event_map.draft.yaml` gợi ý event/measurement ID. Không động DB. |
 | **Thuật ngữ web analytics chuẩn** | `packs/web-analytics/glossary.md` | Sessions, key events, organic vs paid, event naming. |
 
 ## Định tuyến dữ liệu & công cụ (Data & Tool Routing)
@@ -39,7 +41,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 |---|---|---|
 | **Truy vấn số liệu phễu** | `scripts/query_analytics.py` | `--summary`, `--funnel <feature_id>`, `--sql "..."` |
 | **Kiểm tra chất lượng dataset** | `scripts/query_analytics.py --check-dataset` | Báo sample/real/stale theo meta table. |
-| **Xếp hạng ưu tiên sáng kiến (RICE)** | `scripts/prioritize_initiatives.py` | Đọc config.yaml + incubator_backlog.md. |
+| **Xếp hạng ưu tiên sáng kiến (RICE)** | `scripts/prioritize_initiatives.py` | Đọc `08_DECISION_LOG/initiatives.json` hoặc CSV; fallback demo có cảnh báo SAMPLE. |
 | **Đánh giá ý nghĩa thống kê A/B Test** | `scripts/lib/ab_test_evaluator.py` | Tính cỡ mẫu, p-value, tỷ lệ thắng. |
 | **Đối soát kết quả quyết định** | `scripts/track_decisions.py` | `--list`, `--check-due`, `--close <id>`. |
 | **Kiểm chứng evidence deliverable** | `scripts/validate_evidence.py` | Validate evidence JSON trước khi trình bày. |
@@ -47,4 +49,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Phát hiện mâu thuẫn tri thức** | `scripts/check_knowledge_conflicts.py` | Quét số liệu/định nghĩa xung đột. |
 | **Kiểm soát từ vựng & dấu gạch** | `scripts/guard_vocabulary.py` | `--staged` trước commit, `--install-hook`. |
 | **Khởi tạo môi trường** | `./setup.sh` | Tạo .venv, init schema, in hướng dẫn. |
-| **Verify toàn bộ kernel (smoke test)** | `./scripts/verify.sh` | 10 checks non-destructive; chạy sau mọi thay đổi scripts/schema. |
+| **Kiểm tra trạng thái template/instance** | `scripts/check_project_state.py` | Exit 2 = `config.yaml` còn token `{{...}}`, chưa instantiate. |
+| **Verify toàn bộ kernel (smoke test)** | `./scripts/verify.sh` | 13 checks non-destructive; chạy sau mọi thay đổi scripts/schema. |
+| **Dashboard trực quan (static HTML)** | `scripts/build_dashboard.py` | Sinh `dashboard.html` self-contained: funnel, search, commerce, knowledge, decisions, RICE, event map, pipeline. Chạy lại sau mỗi ingest. |
+| **MCP server (agent "Product OS")** | `product-os mcp` / `src/product_os/mcp_server.py` | Stdio MCP server expose 10 tools: status, dataset check, funnel/search/commerce queries, decisions, project profile, knowledge search. |

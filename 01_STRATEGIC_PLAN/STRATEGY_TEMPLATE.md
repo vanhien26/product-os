@@ -6,7 +6,7 @@
 ## 1. TẦM NHÌN & SỨ MỆNH
 
 - **Sứ mệnh cốt lõi:** [Sản phẩm này tồn tại để làm gì cho người dùng? - 1-2 câu]
-- **Mục tiêu tối thượng (North Star):** [Chỉ số chính - ví dụ: X người dùng hoạt động tạo giá trị/tháng, Y giao dịch/tháng]
+- **Mục tiêu kinh doanh cốt lõi (North Star):** [Chỉ số chính - ví dụ: X người dùng hoạt động tạo giá trị/tháng, Y giao dịch/tháng]
   - Baseline hiện tại: [số]
   - Target cuối kỳ: [số]
   - Nguồn đo: [bảng/view trong analytics.sqlite]

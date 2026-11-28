@@ -9,7 +9,7 @@ kho tri thức Markdown có cấu trúc + Data Mart SQLite cục bộ + AI Produ
 1. `CODEBASE_MANIFEST.md` - bản đồ toàn cảnh và ranh giới Kernel/Domain Pack.
 2. `config.yaml` - Project Manifest: điền khi instantiate cho dự án mới.
 3. `AGENTS.md` - quy tắc vận hành bắt buộc cho AI Agent.
-4. `AGENT_OPERATING_CONTRACT.md` - quy trình và giới hạn hành động của agent.
+4. `00_HARNESS_CORE/AGENT_OPERATING_CONTRACT.md` - quy trình và giới hạn hành động của agent.
 
 ## Cấu trúc chính
 
@@ -32,4 +32,4 @@ kho tri thức Markdown có cấu trúc + Data Mart SQLite cục bộ + AI Produ
 - Không En/Em Dash; không nhãn ưu tiên viết tắt; không số liệu không nguồn.
 - Mọi phân tích theo format What -> So What -> Now What.
 - Dữ liệu `dataset_mode=sample` cấm dùng kết luận kinh doanh.
-- Python runtime: `./.venv/bin/python` (setup.sh tạo venv + cài pyyaml).
+- Python runtime: `./.venv/bin/python` (setup.sh tạo venv + cài pyyaml và Google API clients).

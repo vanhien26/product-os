@@ -17,8 +17,8 @@ capabilities:
     requires_approval: false
     external_write: false
     sources:
-      - 08_DECISION_LOG/incubator_backlog.md
       - 08_DECISION_LOG/initiatives.json
+    narrative_source: 08_DECISION_LOG/incubator_backlog.md
 
   evaluate_ab_test:
     purpose: Đánh giá ý nghĩa thống kê A/B test (Z-test, p-value)

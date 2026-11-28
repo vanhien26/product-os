@@ -21,7 +21,18 @@ làm nguồn dữ liệu và SSOT phân tích.
      Credentials KHÔNG BAO GIỜ commit vào repo.
    - **CSV export thủ công (fallback):** `ingest_ga4_csv.py` + `ingest_gsc_csv.py` - dùng khi
      policy tổ chức cấm gọi API hoặc cần audit tay.
-4. Mọi adapter sau khi nạp data thật phải set `meta.dataset_mode='real'` và `meta.last_ingest_at`.
+4. Mọi adapter chỉ set `meta.dataset_mode='real'` và `meta.last_ingest_at` khi thực sự ghi được ít nhất 1 dòng.
+   DB đang ở `dataset_mode='sample'` bị chặn ingest dữ liệu thật để tránh trộn nguồn.
+5. Ingest API theo range là replace idempotent: adapter xóa đúng range trước khi ghi, không để sót dòng cũ.
+   Ingest CSV là upsert theo khóa chính, không xóa các dòng ngoài file.
+
+## Chống nhân bản số liệu
+
+- Map có nhiều feature: mọi step `kind: metric` phải có `filter` (ví dụ `pagePath`).
+  Metric toàn property như `sessions` không filter sẽ bị gán cho từng feature và cộng trùng khi tổng hợp.
+- Revenue chỉ ghi khi scope được về feature qua `revenue.event` hoặc `revenue.filter`.
+  Hai feature dùng cùng một revenue scope sẽ bị chặn.
+- Phễu trộn metric-level (sessions) với event-level (eventCount) sẽ in cảnh báo vì CVR có thể vượt 100%.
 
 ## File trong pack
 
@@ -32,13 +43,17 @@ làm nguồn dữ liệu và SSOT phân tích.
 - `ingest_gsc_api.py` - GSC searchanalytics API -> `fact_search_daily` (chunk theo tháng, phân trang).
 - `ingest_ga4_csv.py` - CSV chuẩn hóa -> `fact_funnel_daily` (fallback).
 - `ingest_gsc_csv.py` - CSV export GSC -> `fact_search_daily` (fallback).
+- `ingest_gtm_export.py` - GTM container export JSON -> `ga4_event_map.draft.yaml`
+  (gợi ý event names + measurement IDs; không động DB, output gitignored).
 
 ## Cách dùng khi instantiate
 
 ```bash
 # 1. Copy pack (hoặc trỏ config.yaml: domain_pack: "packs/web-analytics")
-# 2. Map event GA4 của dự án: cp ga4_event_map.example.yaml ga4_event_map.yaml rồi điền
-#    (xem funnel.md để biết cách map 4 bước)
+# 2. Map event GA4 của dự án. Nếu có GTM container export, sinh draft trước:
+#    ./.venv/bin/python packs/web-analytics/ingest_gtm_export.py <export.json>
+#    -> review ga4_event_map.draft.yaml, rồi:
+cp ga4_event_map.example.yaml ga4_event_map.yaml   # điền theo draft + funnel.md
 # 3. Chuẩn bị credentials:
 #    - GA4: service account add vào GA4 property (Viewer)
 #    - GSC: service account add vào Search Console property

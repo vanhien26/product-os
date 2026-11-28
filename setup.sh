@@ -43,7 +43,7 @@ echo "[*] Chạy thử nghiệm truy vấn (sẽ báo EMPTY vì chưa có data).
 $VPY scripts/query_analytics.py --summary || true
 
 echo "[*] Kiểm tra vocabulary guard..."
-$VPY scripts/guard_vocabulary.py --all || true
+$VPY scripts/guard_vocabulary.py --all
 
 echo "========================================================================"
 echo " PRODUCT OS TEMPLATE SẴN SÀNG."

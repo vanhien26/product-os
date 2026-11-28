@@ -18,10 +18,19 @@
 |---|---|---|
 | Clicks | Số click từ kết quả tìm kiếm tự nhiên | GSC export |
 | Impressions | Số lần URL hiển thị trong kết quả tìm kiếm | GSC export |
-| CTR | Clicks / Impressions | GSC export (kiểm chứng lại bằng phép chia) |
+| CTR | Clicks / Impressions | GSC export, chuẩn hóa về phần trăm (0-100); xem `meta.gsc_ctr_unit` |
 | Position | Thứ hạng trung bình của URL cho query | GSC export |
 
 Nguyên tắc: CTR và Position là chỉ số TƯƠNG ĐỐI - luôn so sánh cùng kỳ, cùng nhóm keyword. Tuyệt đối không trích số tuyệt đối của GSC làm "traffic" - traffic chuẩn lấy từ GA4.
+
+## 1c. SỔ CÁI QUYẾT ĐỊNH (DECISION AUDIT TRAIL)
+
+Bảng `decision_audit_trail` lưu baseline, target, actual và `metric_direction`:
+
+- `metric_direction = 'higher'`: chỉ số càng cao càng tốt (CVR, revenue, traffic).
+- `metric_direction = 'lower'`: chỉ số càng thấp càng tốt (CPA, position, error rate).
+- `actual_val` chỉ được ghi khi chạy `track_decisions.py --audit`; lúc tạo quyết định để NULL.
+- Quyết định quá hạn mà metric_sql không trả về số sẽ chuyển `NO_DATA`, không tự coi là đạt.
 
 ---
 

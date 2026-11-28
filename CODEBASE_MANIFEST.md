@@ -30,20 +30,21 @@ product_os/
 ├── CODEBASE_MANIFEST.md      # [SSOT] Bản đồ toàn cảnh + ranh giới Kernel/Domain
 ├── ONBOARDING.md             # Checklist instantiate dự án mới (intake 6 bước)
 ├── AGENTS.md                 # Quy chuẩn vận hành bắt buộc cho AI Agent
-├── AGENT_OPERATING_CONTRACT.md # Quy trình và giới hạn hành động của agent
 ├── README.md                 # Hướng dẫn instantiate + khởi động nhanh
 ├── llms.txt                  # Manifest cho LLM đọc nhanh
 ├── config.yaml               # PROJECT MANIFEST - file duy nhất phải điền khi instantiate
-├── setup.sh                  # Bootstrap: .venv + init DB schema + verify
+├── setup.sh                  # Bootstrap: .venv + deps + init DB schema + guard từ vựng
 │
 ├── 00_HARNESS_CORE/          # KERNEL - hiến pháp tư duy & agent contracts
 │   ├── THINKING_PROTOCOL.md  # What -> So What -> Now What
 │   ├── EVIDENCE_CONTRACT.md  # Fact / Inference / Recommendation (+ evidence JSON schema)
 │   ├── GROWTH_PRINCIPLES.md  # Funnel math, 4 Zones
 │   ├── FAST_ROUTING_INDEX.md # Bảng định tuyến file SSOT
+│   ├── AGENT_OPERATING_CONTRACT.md # Quy trình và giới hạn hành động của agent
 │   ├── AGENT_CAPABILITIES.yaml    # Agent được phép làm gì
 │   ├── AGENT_OUTPUT_CONTRACT.md   # Format output chuẩn
 │   ├── AGENT_SAFETY_CONTRACT.yaml # Write/sync/secret boundaries
+│   ├── model_routing.yaml         # Route activity -> provider/model + eval gate
 │   ├── knowledge_registry.yaml    # Registry tri thức + độ mới
 │   ├── KNOWLEDGE_LOG.md           # Nhật ký cập nhật tri thức
 │
@@ -62,14 +63,18 @@ product_os/
 ├── 08_DECISION_LOG/          # KERNEL - decision_log.md + incubator_backlog.md
 │
 ├── scripts/                  # KERNEL - CLI tools
+│   ├── init_project.py       # Intake dự án mới: hỏi thông tin, điền config.yaml
+│   ├── check_project_state.py # Phân biệt template (còn token) và instance đã điền
 │   ├── query_analytics.py    # Truy vấn funnel/summary/sql; --check-dataset
-│   ├── prioritize_initiatives.py # RICE scoring, đọc config + backlog
+│   ├── prioritize_initiatives.py # RICE scoring, đọc initiatives.json hoặc CSV
 │   ├── track_decisions.py    # Closed-loop: log quyết định -> đối soát sau 14-30 ngày
 │   ├── validate_evidence.py  # Validate evidence JSON theo EVIDENCE_CONTRACT
 │   ├── check_knowledge_freshness.py  # Phát hiện tri thức stale
-│   ├── check_knowledge_conflicts.py  # Phát hiện mâu thuẫn tri thức
+│   ├── check_knowledge_conflicts.py  # Phát hiện link nội bộ gãy
 │   ├── guard_vocabulary.py   # Quét từ cấm, En/Em Dash, nhãn ưu tiên viết tắt; --staged, --install-hook
-│   ├── verify.sh             # Smoke test toàn bộ kernel (10 checks, non-destructive)
+│   ├── llm_client.py         # Gọi LLM theo model_routing.yaml + fallback + usage log
+│   ├── test_data_pipeline.py # Regression test adapter/CTR/direction, không gọi API
+│   ├── verify.sh             # Smoke test toàn bộ kernel (13 checks, non-destructive)
 │   └── lib/ab_test_evaluator.py     # Z-test 2 tỷ lệ, zero-dependency
 │
 ├── _template_pack/           # DOMAIN PACK MẪU - copy thành packs/<domain>/
@@ -81,11 +86,12 @@ product_os/
 │   │   ├── README.md         #   Data stack chuẩn, nguyên tắc SSOT, credentials policy
 │   │   ├── glossary.md       #   Thuật ngữ web analytics + chỉ số + từ cấm
 │   │   ├── funnel.md         #   Map funnel web -> 4 bước fact_funnel_daily
-│   │   ├── ga4_event_map.example.yaml # Mẫu map feature -> event/metric GA4
-│   │   ├── ingest_ga4_api.py #   GA4 Data API -> fact_funnel_daily (service account)
-│   │   ├── ingest_gsc_api.py #   GSC API -> fact_search_daily (chunk tháng, phân trang)
-│   │   ├── ingest_ga4_csv.py #   GA4 CSV fallback -> fact_funnel_daily
-│   │   └── ingest_gsc_csv.py #   GSC CSV fallback -> fact_search_daily
+│   │   ├── ga4_event_map.example.yaml # Mẫu map feature -> event/metric GA4 (có filter scope)
+│   │   ├── _ingest_common.py #   Helper chặn ingest vào DB sample
+│   │   ├── ingest_ga4_api.py #   GA4 Data API -> fact_funnel_daily (scope + range replace)
+│   │   ├── ingest_gsc_api.py #   GSC API -> fact_search_daily (chunk tháng, range replace)
+│   │   ├── ingest_ga4_csv.py #   GA4 CSV fallback -> fact_funnel_daily (upsert)
+│   │   └── ingest_gsc_csv.py #   GSC CSV fallback -> fact_search_daily (upsert, CTR percent)
 │   └── <domain-khac>/        # Pack riêng cho dự án/danh mục cụ thể
 │
 └── .agents/                  # KERNEL - Klaus AI PM
@@ -114,4 +120,4 @@ product_os/
 | Tri thức không stale/mâu thuẫn | `check_knowledge_freshness.py` + `check_knowledge_conflicts.py` |
 | Từ vựng & dấu gạch chuẩn | `scripts/guard_vocabulary.py --staged` |
 | Agent không vượt quyền | `AGENT_SAFETY_CONTRACT.yaml` + `AGENT_CAPABILITIES.yaml` |
-| Kernel không regression | `./scripts/verify.sh` - smoke test 10 checks sau mỗi thay đổi |
+| Kernel không regression | `./scripts/verify.sh` - smoke test 13 checks sau mỗi thay đổi |
