@@ -58,6 +58,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **SEO/GEO/AEO research SSOT** | `00_HARNESS_CORE/SEO_GEO_RESEARCH_SSOT.md` | Timeline Google updates 2025, số liệu AI Overviews/AIO CTR, GEO papers, AI crawler taxonomy, llms.txt evidence, ánh xạ vào scan checks. Review hàng quý. |
 | **Hướng dẫn cài API/credentials** | `00_HARNESS_CORE/API_SETUP_GUIDE.md` | Setup Service Account GA4/GSC, scope, quota, env vars, lỗi thường gặp, PSI API, backend MCP tokens, checklist thêm API mới. |
 | **Core Web Vitals audit** | `scripts/check_cwv.py` | PSI API: LCP/INP/CLS lab + field data, verdict theo ngưỡng Search Essentials. Input từ --url/--from-scan/--from-gsc. Cần `PSI_API_KEY`. Output `reports/cwv.md`. |
+| **Chạy Operating Loop** | `scripts/loop.py` | 1 chu kỳ Loop: ingest/inspect/audit/knowledge/dashboard + evaluate_signals in tín hiệu quay lại Scan. CLI: `product-os loop`. Cron: docstring có ví dụ. |
 | **Index coverage per URL** | `packs/web-analytics/ingest_gsc_inspect.py` | GSC URL Inspection API -> `fact_index_daily` (verdict, coverage_state, google_canonical). Quota ~2000/ngày - chỉ top pages. CLI: `product-os ingest gsc-inspect`. |
 | **Audit kỹ thuật URL/HTML/CSS/JS** | `.agents/skills/seo-technical-audit/` | Quy trình scan -> đọc findings -> check sâu CSS/JS thủ công -> đối chiếu GSC/GA4. |
 | **Review content/E-E-A-T/topical** | `.agents/skills/seo-content-review/` | Map query->intent->trang, chấm E-E-A-T, topical map, brief sửa từng trang. |

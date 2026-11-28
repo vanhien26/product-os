@@ -188,6 +188,7 @@ DISPATCH = {
     "intake": cmd_intake,
     "scan": lambda root, rest: cmd_passthrough(root, "scripts/scan_web.py", rest),
     "cwv": lambda root, rest: cmd_passthrough(root, "scripts/check_cwv.py", rest),
+    "loop": lambda root, rest: cmd_passthrough(root, "scripts/loop.py", rest),
     "review-web": lambda root, rest: cmd_passthrough(root, "scripts/build_web_review.py", rest),
     "ingest": cmd_ingest,
     "dashboard": cmd_dashboard,
@@ -208,6 +209,7 @@ USAGE = """product-os - Product OS CLI
   intake [args]                                Hỏi thông tin dự án -> config.yaml
   scan [--url URL] [--max-pages N]            Quét website và xuất báo cáo lỗi
   cwv [--url URL|--from-scan|--from-gsc]      Core Web Vitals qua PageSpeed Insights (cần PSI_API_KEY)
+  loop [--ingest|--inspect N|--audit|--knowledge|--cwv|--dashboard|--all]  Chạy 1 chu kỳ Operating Loop
   review-web [args]                            Tạo lại review từ scan và GSC hiện có
   ingest <ga4|gsc|gsc-inspect|gtm|ga4-csv|gsc-csv|ai-citations-csv> [args]  Nạp dữ liệu
   dashboard [args]                             Sinh dashboard.html

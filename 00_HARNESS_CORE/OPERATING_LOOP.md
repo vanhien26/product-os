@@ -73,7 +73,7 @@ Chạy liên tục theo lịch; phần lớn là thói quen vận hành, không 
 
 | Việc | Tần suất | Công cụ | Tín hiệu quay lại Pha 2 |
 |---|---|---|---|
-| Ingest GA4/GSC | daily/weekly theo `ingest.cadence` | `product-os ingest ga4/gsc` | - |
+| Loop cycle tổng | daily: `--ingest --audit --dashboard`; weekly thêm `--inspect 50`; monthly thêm `--cwv` | `scripts/loop.py` (CLI: `product-os loop`) | Script tự in danh sách tín hiệu: dataset stale/sample, decision quá hạn/MISSED, index verdict != PASS, CWV poor, knowledge stale |
 | Đối soát decisions | hàng tuần | `track_decisions.py --audit` | Decision `MISSED` -> review lại giả thuyết |
 | Index re-inspect | hàng tuần/tháng, top pages | `ingest gsc-inspect` | `coverage_state` chuyển FAIL/PARTIAL mới |
 | CWV re-check | hàng tháng hoặc sau release perf | `check_cwv.py` | Metric tụt khỏi ngưỡng good |
@@ -90,12 +90,13 @@ decision mới từ data, loop đang chạy không mục đích -> dừng bớt 
 
 ## GAPS ĐÃ BIẾT (cần bịt để loop khép kín)
 
-1. **Scheduler**: cadence hiện là quy ước thủ công. Phase 3 đúng nghĩa cần
-   cron/launchd gọi `product-os ingest` + `decide --audit` + rebuild
-   dashboard. Chưa có `scripts/daily_loop.sh` - ứng viên tiếp theo.
+1. ~~Scheduler~~ **ĐÃ CÓ**: `scripts/loop.py` / `product-os loop` chạy cả
+   chu kỳ + in tín hiệu. Còn lại: user tự gắn cron/launchd (script in sẵn
+   ví dụ trong docstring). Cân nhắc thêm `scripts/install_schedule.sh`
+   generate cron entry khi cần.
 2. **Features loop trong intake**: `dim_features` vẫn phải điền tay.
 3. **Dashboard**: chưa có section Index coverage (`fact_index_daily`) và
    CWV (`reports/cwv.md`).
-4. **Alerting**: loop phát hiện "tín hiệu xấu" nhưng chưa chủ động báo -
-   cần rule trong `check_dataset`/doctor (vd coverage FAIL mới, CWV
-   regression, decision quá hạn).
+4. ~~Alerting~~ **ĐÃ CÓ (mức cơ bản)**: `loop.py` evaluate_signals in danh
+   sách tín hiệu + `--strict` exit 1 cho cron alert. Chưa có push
+   notification (email/Slack) - cần quyết định kênh alert riêng.
