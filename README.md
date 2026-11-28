@@ -1,55 +1,70 @@
-# Product OS Template
+# Product OS
 
-> Template "Knowledge as Code" cho bất kỳ dự án sản phẩm nào: kho tri thức
-> Markdown có cấu trúc + Data Mart SQLite cục bộ + AI Product Manager (Klaus)
-> phản biện độc lập kèm bộ ba Evidence.
+> **Hệ điều hành sản phẩm cho web.** Cài vào repo của bạn trong 5 phút, nó tự
+> kết nối GA4 + Search Console + GTM (+ backend qua MCP), xây data mart,
+> và cho bạn một AI Product Manager agent tên **Product OS** - biết đọc số,
+> phản biện quyết định, và không bao giờ nói "tăng trưởng" mà không có evidence.
 
-Template này là kernel generic - không gắn domain cụ thể. Mọi khác biệt của dự án
-(thuật ngữ, funnel, nguồn data, chiến lược) nằm trong `config.yaml` và `packs/`.
+Không phải dashboard. Không phải template documentation. Là **vận hành hệ
+thống**: tri thức có cấu trúc + dữ liệu thật + quyết định có đối soát.
 
-> **Lưu ý web:** với dự án web, data stack chuẩn là **GA4 + GSC + GTM** - đã có sẵn
-> pack baseline tại `packs/web-analytics/` (glossary, funnel map, adapter ingest CSV).
-> `config.yaml` mặc định trỏ `domain_pack: "packs/web-analytics"`.
+---
 
-## Cài đặt như CLI (product-os)
+## Vấn đề nó giải quyết
 
-Repo đóng gói thành CLI cài từ GitHub - tích hợp vào bất kỳ codebase nào:
+Đội growth/web thường có đủ dữ liệu nhưng thiếu **hệ thống**:
+
+- GA4 có số, GSC có query, backend có đơn hàng - nhưng nằm rải rác 3 nơi,
+  không ai biết số nào đúng, số nào là tracking ảo.
+- Quyết định SEO/growth được chốt trong meeting, 30 ngày sau không ai nhớ
+  baseline là bao nhiêu, kết quả ra sao.
+- AI tools trả lời chung chung: "tối ưu content", "cải thiện CVR" - không
+  biết funnel của bạn đang kẹt ở bước nào, không có benchmark.
+
+Product OS gom tất cả về **một workspace trong repo của bạn** và đặt một
+agent lên trên có kỷ luật: mọi con số phải có nguồn, mọi phân tích theo
+What -> So What -> Now What, mọi quyết định phải có hạn review.
+
+## Nó gồm gì
+
+| Thành phần | Vai trò |
+|---|---|
+| **Data Mart (SQLite)** | Funnel hàng ngày, search demand, commerce orders - một nguồn số liệu duy nhất |
+| **Dashboard** (`dashboard.html`) | Mở bằng browser, không cần server: funnel, search, đối soát doanh thu, knowledge health, decisions, RICE |
+| **MCP server "Product OS"** | Agent identity - mọi AI agent (Devin, Claude, Cursor) gọi tools đọc/ghi data mart ngay trong session code |
+| **CLI `product-os`** | `init` → `setup` → `intake` → `ingest` → `dashboard` → `doctor`, cài từ GitHub |
+| **Knowledge layer** | Frameworks (JTBD, First Principles, 4 Zones), skills, decision log, evidence contract |
+| **AI PM "Klaus"** | Phản biện độc lập, bắt buộc bộ ba Evidence: benchmark + research + experiment |
+
+## Quickstart - 5 phút
 
 ```bash
-# Cài tool (một lần, trên máy dev)
+# 1. Cài tool (một lần)
 uv tool install git+https://github.com/vanhien26/product-os.git
-# hoặc: pipx install git+https://github.com/vanhien26/product-os.git
 
-# Trong repo dự án web:
+# 2. Trong repo dự án web của bạn
 cd my-web-app
-product-os init --repo https://github.com/vanhien26/product-os.git   # clone template -> ./product-os
-product-os setup                                                 # venv + deps + init DB
-product-os intake                                                # hỏi thông tin -> config.yaml
-product-os ingest gtm /path/to/container-export.json             # khám phá event (nếu có)
-product-os ingest ga4 --days 30                                  # nạp GA4
-product-os ingest gsc --days 90                                  # nạp GSC
-product-os dashboard                                             # sinh dashboard.html
-product-os doctor                                                # kiểm tra trạng thái + env
+product-os init        # clone template -> ./product-os/
+product-os setup       # venv + deps + init data mart
+product-os intake      # trả lời ~30 câu -> config.yaml + event map draft
+
+# 3. Nạp dữ liệu thật
+product-os ingest gtm /path/to/gtm-export.json   # (nếu có GTM) -> event names
+export GA4_CREDENTIALS_PATH=... GA4_PROPERTY_ID=...
+export GSC_CREDENTIALS_PATH=... GSC_SITE_URL=...
+product-os ingest ga4 --days 30
+product-os ingest gsc --days 90
+
+# 4. Nhìn kết quả
+product-os dashboard    # -> dashboard.html, mở bằng browser
 ```
 
-Workspace root tự tìm theo `./product-os` hoặc `.`; override bằng
-`--root <dir>` hoặc env `PRODUCT_OS_ROOT`. Mọi args sau subcommand truyền
-nguyên vẹn cho script workspace (query, decide, prioritize, verify...).
+Xong. Funnel, search, đối soát doanh thu backend-vs-GA4, decisions, sáng kiến
+RICE - tất cả trên một trang.
 
-### MCP server - agent "Product OS"
+## Agent "Product OS" qua MCP
 
-`product-os` cũng chạy như MCP server (stdio) để mọi AI agent truy vấn trực
-tiếp data mart + knowledge trong session làm việc:
-
-```bash
-product-os mcp    # stdio server, workspace resolve như CLI
-```
-
-Tools expose: `product_os_status`, `check_dataset`, `query_funnel`,
-`query_funnel_summary`, `query_search`, `query_commerce`, `list_decisions`,
-`log_decision`, `get_project_profile`, `search_knowledge`.
-
-Khai báo trong MCP client (Claude Desktop, Devin, Cursor...):
+Khai báo vào MCP client bất kỳ:
 
 ```json
 {
@@ -63,41 +78,60 @@ Khai báo trong MCP client (Claude Desktop, Devin, Cursor...):
 }
 ```
 
-## Instantiate thủ công (clone repo)
+Agent giờ có 10 tools: `product_os_status`, `check_dataset`, `query_funnel`,
+`query_funnel_summary`, `query_search`, `query_commerce`, `list_decisions`,
+`log_decision`, `get_project_profile`, `search_knowledge`.
 
-> **Nhanh nhất:** `./.venv/bin/python scripts/init_project.py` - script hỏi đủ
-> thông tin (project info, North Star, funnel, GA4/GSC/GTM, credentials path)
-> rồi điền `config.yaml` tự động. Checklist đầy đủ: `ONBOARDING.md`.
+Điểm khác biệt: `log_decision` cho phép agent **ghi quyết định kèm hạn review**
+ngay trong session - biến mỗi lần làm việc thành decision flywheel.
 
-1. Copy repo này về thư mục dự án (hoặc chạy intake ngay trong bản copy).
-2. Điền `config.yaml` - thủ công hoặc qua `scripts/init_project.py`.
-3. Chạy `./setup.sh` để tạo `.venv` và khởi tạo `07_ANALYTICS/data/analytics.sqlite`.
-4. Với dự án web: `domain_pack` mặc định `packs/web-analytics`; điền
-   `packs/web-analytics/ga4_event_map.yaml` (copy từ `.example`).
-5. Chuẩn bị service account JSON ngoài repo + export env vars (xem ONBOARDING.md).
-6. Copy `01_STRATEGIC_PLAN/STRATEGY_TEMPLATE.md` thành `STRATEGY_<NĂM>.md` và điền số liệu thật.
-7. Nạp dữ liệu thật qua API adapter - tuyệt đối không dùng `--sample` cho phân tích kinh doanh.
-8. Kiểm tra sức khỏe hệ thống bất cứ lúc nào: `./scripts/verify.sh` (13 smoke tests).
+## Kiến trúc
 
-## Cấu trúc chính
+```
+codebase của bạn/
+└── product-os/                  <- workspace do `product-os init` tạo
+    ├── config.yaml              <- Project Manifest (điền qua intake)
+    ├── 07_ANALYTICS/data/       <- SQLite data mart
+    ├── packs/web-analytics/     <- GA4/GSC/GTM adapters + event map
+    ├── packs/backend-mcp/       <- contract backend/CMS qua MCP
+    ├── 00_HARNESS_CORE/         <- contracts, knowledge registry, routing
+    ├── 02_FRAMEWORKS/           <- JTBD, First Principles, 4 Zones...
+    ├── 08_DECISION_LOG/         <- decision log + initiatives
+    └── dashboard.html           <- output của build_dashboard.py
+```
 
-- `00_HARNESS_CORE/` - hiến pháp tư duy, evidence contract, agent contracts, knowledge registry.
-- `01_STRATEGIC_PLAN/STRATEGY_TEMPLATE.md` - template OKR/chiến lược (copy khi instantiate).
-- `02_FRAMEWORKS/` - JTBD, First Principles, 4 Zones, Critical Thinking.
-- `03_SKILLS/reporting-guidelines.md` - chuẩn trình bày báo cáo.
-- `05_DOMAINS/` - slot tài liệu theo mảng sản phẩm.
-- `06_PRD_SPECS/` - PRD master template 7 phần.
-- `07_ANALYTICS/` - SQLite Data Mart (schema.sql, init_db.py, data_dictionary.md).
-- `08_DECISION_LOG/` - decision log + incubator backlog.
-- `scripts/` - CLI tools: query_analytics, prioritize_initiatives (RICE),
-  track_decisions, validate_evidence, check_knowledge_freshness,
-  check_knowledge_conflicts, guard_vocabulary, lib/ab_test_evaluator.
-- `packs/` + `_template_pack/` - domain pack: glossary, funnel, data adapter riêng.
-- `.agents/` - rules và skills của Klaus (AI PM).
+**Nguyên tắc thiết kế:** kernel generic - mọi khác biệt domain nằm trong
+`config.yaml` + `packs/`. Một workspace chạy được cho mọi dự án web.
 
-## Quy tắc cứng
+## Data sources hỗ trợ
 
-- Không En/Em Dash; không nhãn ưu tiên viết tắt; không số liệu không nguồn.
-- Mọi phân tích theo format What -> So What -> Now What.
-- Dữ liệu `dataset_mode=sample` cấm dùng kết luận kinh doanh.
-- Python runtime: `./.venv/bin/python` (setup.sh tạo venv + cài pyyaml và Google API clients).
+| Nguồn | Vai trò | Ghi chú |
+|---|---|---|
+| **GA4** | Hành vi web, funnel events | API hoặc CSV export; mỗi dự án 1 service account riêng |
+| **GSC** | Organic search, keywords | Domain hoặc URL-prefix property |
+| **GTM** | Event dictionary SSOT | Export JSON → auto-draft event map |
+| **Backend/MCP** | Orders, revenue thật | WooCommerce, Haravan, Sapo, Strapi, custom - đối soát với GA4 |
+
+## Kỷ luật hệ thống (không thương lượng)
+
+- Mọi số liệu phải có điểm quy chiếu - cấm "naked numbers".
+- Phân tích theo format **What -> So What -> Now What**.
+- `dataset_mode=sample` = dữ liệu giả lập, cấm dùng kết luận kinh doanh.
+- Credentials chỉ nhận **đường dẫn file**, không bao giờ commit.
+- Quyết định nào cũng có `review_date` - đến hạn phải đối soát.
+
+## Tài liệu
+
+- `ONBOARDING.md` - checklist instantiate đầy đủ (khảo sát codebase, credentials, event map, verify)
+- `CODEBASE_MANIFEST.md` - bản đồ toàn cảnh repo
+- `00_HARNESS_CORE/FAST_ROUTING_INDEX.md` - agent định tuyến tới đúng SSOT theo intent
+- `packs/web-analytics/README.md` - chi tiết web analytics stack
+- `packs/backend-mcp/README.md` - contract adapter backend qua MCP
+
+## Yêu cầu
+
+Python >= 3.10. Dependencies tự cài qua `product-os setup` (pyyaml + Google API clients + mcp).
+
+---
+
+*Built for product teams who want an operating system, not another dashboard.*
