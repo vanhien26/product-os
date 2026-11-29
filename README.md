@@ -6,9 +6,13 @@
 
 ![Product OS operating loop](assets/product-os-overview-v2.png)
 
-**Turn a website audit into a growth plan you can measure.** Product OS helps SEO, GEO, content, and web growth teams inspect a website, identify pages worth improving, connect search and conversion data, and revisit the results after changes ship.
+**A toolkit for technical SEO audits, GEO research, AI citation tracking, and web growth reviews.** Product OS helps SEO specialists, content teams, and web growth teams inspect a website, identify pages worth improving, connect search and conversion data, and revisit the results after changes ship.
 
 It runs inside a project repository. After onboarding, it scans the public website and produces a technical report plus a web review. When you connect data sources, it can add search demand, AI citations, funnel events, ad spend, and actual commerce data to the picture. It does not promise rankings, citations, brand growth, or sales from a scan alone.
+
+**Useful if you own:** an ecommerce site, a content site, or a product website and need to connect SEO work with brand visibility and conversion outcomes. Start with a public URL; add GA4, Google Search Console, Bing, Clarity, or commerce data as those sources become available.
+
+**What you get after the first scan:** `reports/web_scan.md` lists observed technical issues and affected URLs; `reports/web_review.md` organizes follow-up work across technical SEO, content, topical authority, trust, and CRO. The reports explicitly state scan coverage and missing data. See [how to run the first scan](#start-with-a-website).
 
 ## The problems it helps solve
 
@@ -134,3 +138,5 @@ The tools are `product_os_status`, `check_dataset`, `query_funnel`, `query_funne
 Read [Onboarding](ONBOARDING.md) for setup details, [Operating Loop](00_HARNESS_CORE/OPERATING_LOOP.md) for the recurring workflow, [web analytics](packs/web-analytics/README.md) for source adapters, [Meta Ads](packs/meta-ads/README.md) for paid media boundaries, and the [backend adapter contract](packs/backend-mcp/README.md) for commerce data.
 
 Requires Python 3.10 or newer. `product-os setup` installs workspace dependencies.
+
+For questions or reproducible bugs, [open an issue](https://github.com/vanhien26/product-os/issues). This public repository is currently marked `Proprietary` in `pyproject.toml`; its public visibility does not grant an open-source license.
