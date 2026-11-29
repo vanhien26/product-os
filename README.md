@@ -1,5 +1,7 @@
 # Product OS
 
+**Completely free to use. No subscription, paid tier, or Product OS license fee.** Use it for personal and commercial website projects under the [Product OS Free Use Terms](LICENSE.md). The code remains proprietary; third-party APIs and hosting may have separate costs.
+
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)](pyproject.toml)
 [![MCP](https://img.shields.io/badge/MCP-12%20tools-6f42c1)](#work-with-an-ai-agent)
 [![Verify](https://img.shields.io/badge/verify-15%20checks-brightgreen)](scripts/verify.sh)
@@ -160,4 +162,4 @@ Read [Onboarding](ONBOARDING.md) for setup details, [Operating Loop](00_HARNESS_
 
 Requires Python 3.10 or newer. `product-os setup` installs workspace dependencies.
 
-For questions or reproducible bugs, [open an issue](https://github.com/vanhien26/product-os/issues). See [contribution guidance](CONTRIBUTING.md), the [first-use trial plan](docs/NEW_USER_TRIAL.md), and the [changelog](CHANGELOG.md). This public repository is currently marked `Proprietary` in `pyproject.toml`; its public visibility does not grant an open-source license.
+For questions or reproducible bugs, [open an issue](https://github.com/vanhien26/product-os/issues). See [contribution guidance](CONTRIBUTING.md), the [first-use trial plan](docs/NEW_USER_TRIAL.md), and the [changelog](CHANGELOG.md). Product OS is free to use under its [proprietary free-use terms](LICENSE.md); the terms do not grant permission to redistribute the tool.

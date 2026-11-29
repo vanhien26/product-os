@@ -1,6 +1,6 @@
 # Feedback and contributions
 
-Thanks for helping improve Product OS. The repository is public and currently proprietary. Public access does not grant permission to reuse or redistribute its code. Please review the repository notice in [README.md](README.md) before proposing code changes.
+Thanks for helping improve Product OS. It is free to use under the [Product OS Free Use Terms](LICENSE.md), while the code remains proprietary. Review those terms before proposing code changes or redistributing the tool.
 
 ## Report a bug
 

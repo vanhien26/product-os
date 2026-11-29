@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "product-os"
-version = "0.1.0"
+version = "0.1.1"
 description = "Technical SEO audit, GEO and AI citation tracking, and web growth review toolkit"
 readme = "README.md"
 requires-python = ">=3.10"

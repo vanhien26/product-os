@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 - 2026-11-29
+
+- Clarified that Product OS is free to use for personal and commercial website projects, with no subscription, paid tier, or Product OS license fee.
+- Added proprietary free-use terms that distinguish use from redistribution. External services may have separate costs.
+
 ## 0.1.0 - 2026-11-29
 
 Initial public preview of Product OS.
