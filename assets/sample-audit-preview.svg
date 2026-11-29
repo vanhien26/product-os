@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620" role="img" aria-labelledby="title desc">
+  <title id="title">Synthetic Product OS audit preview</title>
+  <desc id="desc">Example report showing one broken URL, one pricing page with a noindex header, and two short pages. This is a fictional site.</desc>
+  <rect width="1200" height="620" rx="28" fill="#0b1427"/>
+  <path d="M0 122H1200" stroke="#22324b"/>
+  <circle cx="42" cy="45" r="8" fill="#ff738a"/>
+  <circle cx="68" cy="45" r="8" fill="#ffd16d"/>
+  <circle cx="94" cy="45" r="8" fill="#5fe0bd"/>
+  <text x="136" y="55" fill="#e8f1fb" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700">Product OS</text>
+  <rect x="944" y="25" width="218" height="38" rx="19" fill="#183149" stroke="#3b8caa"/>
+  <text x="1053" y="50" text-anchor="middle" fill="#80dfff" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700">SYNTHETIC EXAMPLE</text>
+  <text x="42" y="105" fill="#9fb3cd" font-family="Arial, Helvetica, sans-serif" font-size="17">example.test / public HTML scan / 3 pages scanned</text>
+  <text x="42" y="174" fill="#f6f8fd" font-family="Arial, Helvetica, sans-serif" font-size="35" font-weight="700">What the first audit finds</text>
+  <text x="42" y="206" fill="#aebdd2" font-family="Arial, Helvetica, sans-serif" font-size="17">Observed page issues first. Search and conversion data can be connected later.</text>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <rect x="42" y="245" width="532" height="88" rx="15" fill="#13243b" stroke="#29435f"/>
+    <rect x="58" y="261" width="69" height="28" rx="8" fill="#4a2739"/>
+    <text x="92" y="281" text-anchor="middle" fill="#ff9bb0" font-size="15" font-weight="700">404</text>
+    <text x="145" y="281" fill="#f3f7fc" font-size="19" font-weight="700">Broken destination</text>
+    <text x="58" y="315" fill="#aebdd2" font-size="16">/retired is linked from the home page</text>
+    <rect x="42" y="347" width="532" height="88" rx="15" fill="#13243b" stroke="#29435f"/>
+    <rect x="58" y="363" width="87" height="28" rx="8" fill="#4a3c25"/>
+    <text x="101" y="383" text-anchor="middle" fill="#ffd281" font-size="15" font-weight="700">REVIEW</text>
+    <text x="163" y="383" fill="#f3f7fc" font-size="19" font-weight="700">Pricing page not indexed?</text>
+    <text x="58" y="417" fill="#aebdd2" font-size="16">/pricing returns X-Robots-Tag: noindex</text>
+    <rect x="42" y="449" width="532" height="88" rx="15" fill="#13243b" stroke="#29435f"/>
+    <rect x="58" y="465" width="87" height="28" rx="8" fill="#193e47"/>
+    <text x="101" y="485" text-anchor="middle" fill="#83e0e6" font-size="15" font-weight="700">CHECK</text>
+    <text x="163" y="485" fill="#f3f7fc" font-size="19" font-weight="700">Short page content</text>
+    <text x="58" y="519" fill="#aebdd2" font-size="16">2 pages need a human intent review</text>
+    <rect x="603" y="245" width="555" height="292" rx="18" fill="#18273d" stroke="#386583"/>
+    <text x="631" y="286" fill="#80dfff" font-size="17" font-weight="700">NEXT REVIEW</text>
+    <text x="631" y="329" fill="#f3f7fc" font-size="21" font-weight="700">1. Repair or remove the broken link</text>
+    <text x="631" y="371" fill="#f3f7fc" font-size="21" font-weight="700">2. Confirm the indexing intent</text>
+    <text x="631" y="413" fill="#f3f7fc" font-size="21" font-weight="700">3. Read the pages before rewriting</text>
+    <path d="M631 444H1128" stroke="#38516a"/>
+    <text x="631" y="477" fill="#aebdd2" font-size="16">GSC, GA4, and AI citation data: not connected</text>
+    <text x="631" y="507" fill="#aebdd2" font-size="16">No ranking or sales claims from this scan</text>
+    <text x="42" y="583" fill="#849ab5" font-size="15">Illustrative preview based on generated sample reports, not a real customer audit.</text>
+  </g>
+</svg>

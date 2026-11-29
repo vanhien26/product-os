@@ -22,6 +22,7 @@ packs/web-analytics/ga4_event_map.draft.yaml
 *.key
 
 # Python packaging
+build/
 *.egg-info/
 __pycache__/
 .pytest_cache/

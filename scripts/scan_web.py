@@ -187,6 +187,8 @@ class PageParser(HTMLParser):
             prop = (a.get("property") or "").lower()
             content = (a.get("content") or "").strip()
             http_equiv = (a.get("http-equiv") or "").lower()
+            if a.get("charset"):
+                self.charset = a["charset"].strip()
             if key == "description":
                 self.meta_description = content
             elif key == "robots":
@@ -314,6 +316,8 @@ def audit_page(url, status, headers, body):
         return findings, [], [], record
 
     page = PageParser()
+    if "charset=" in content_type.lower():
+        page.charset = content_type.lower().split("charset=", 1)[1].split(";", 1)[0].strip()
     page.feed(body.decode("utf-8", errors="replace"))
     page._flush_words()
 

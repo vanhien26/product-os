@@ -167,6 +167,15 @@ class TestWorkspaceAndSearch(unittest.TestCase):
 
 
 class TestWebScan(unittest.TestCase):
+    def test_charset_meta_and_header_do_not_create_false_finding(self):
+        html = b'<html><head><meta charset="utf-8"></head><body><h1>Page</h1></body></html>'
+        for headers, body in (
+            ({"Content-Type": "text/html"}, html),
+            ({"Content-Type": "text/html; charset=UTF-8"}, b"<html><body><h1>Page</h1></body></html>"),
+        ):
+            findings, _, _, _ = web_scan.audit_page("https://example.com/", 200, headers, body)
+            self.assertNotIn("missing_charset", {finding["code"] for finding in findings})
+
     def test_flags_invalid_jsonld_and_header_noindex(self):
         html = (b'<html lang="vi"><head><title>Trang</title>'
                 b'<meta name="description" content="Mo ta">'
