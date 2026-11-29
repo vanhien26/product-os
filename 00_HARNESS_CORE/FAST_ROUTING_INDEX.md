@@ -36,6 +36,9 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Thuật ngữ web analytics chuẩn** | `packs/web-analytics/glossary.md` | Sessions, key events, organic vs paid, event naming. |
 | **Review SEO/GEO sau scan** | `packs/web-analytics/seo_geo_review.md` | Đối chiếu lỗi kỹ thuật, intent, schema và GSC/GA4 trước khi đề xuất sửa. |
 | **AI citation từ Bing và Clarity** | `packs/web-analytics/ai_citations.md` | Điều kiện kết nối, ý nghĩa từng nguồn và CSV contract. |
+| **Meta Ads (Insights & Guardrails)** | `packs/meta-ads/README.md` | Nạp Meta Marketing API / CSV -> `fact_ads_daily` + đối soát `v_ads_blended_roas`. |
+| **Audit Meta Ads & Blended ROAS** | `.agents/skills/meta-ads-audit/SKILL.md` | Quy trình 4 bước audit ROAS thật, Learning Phase, Creative Fatigue + `packs/meta-ads/benchmarks.yaml`. |
+| **Nạp doanh thu Backend (CSV)** | `packs/backend-mcp/ingest_commerce_csv.py` | CSV đơn hàng -> `fact_commerce_daily` để đối soát GA4 và Meta Ads. |
 
 ## Định tuyến dữ liệu & công cụ (Data & Tool Routing)
 

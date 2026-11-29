@@ -26,6 +26,3 @@ product-os = "product_os.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[tool.setuptools.package-data]
-product_os = ["templates/**/*"]

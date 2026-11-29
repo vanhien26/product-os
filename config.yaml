@@ -103,6 +103,15 @@ data_sources:
     ai_visibility_domain_verified: "{{CLARITY_AI_VERIFIED}}"
     access_method: "OAuth qua Microsoft Clarity MCP; không lưu token trong repo"
     citation_scope: "AI Visibility của domain đã xác minh"
+  meta_ads:
+    enabled: "{{META_ADS_ENABLED}}"
+    ad_account_id: "{{META_AD_ACCOUNT_ID}}"  # dạng act_123456789
+    access_mode: "{{META_ADS_ACCESS_MODE}}"  # read_only | read_write_paused
+    ingest_method: "api"                     # api | csv_export
+    api_adapter: "packs/meta-ads/ingest_meta_ads_api.py"
+    csv_adapter: "packs/meta-ads/ingest_meta_ads_csv.py"
+    credentials_env: "META_ACCESS_TOKEN"     # System User Token, KHÔNG lưu trong repo
+    target_table: "fact_ads_daily"
   # Backend/CMS của dự án truy cập qua MCP server (WordPress/WooCommerce, Strapi,
   # Haravan, Sapo...). MCP là cầu nối agent <-> backend, KHÔNG phải nguồn ingest trực tiếp:
   # adapter đọc dữ liệu qua MCP tools/resources rồi ghi vào data mart.

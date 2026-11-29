@@ -18,9 +18,12 @@ Usage:
 
 import argparse
 import json
+import re
 import shutil
+import sqlite3
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 try:
@@ -84,6 +87,40 @@ def check_file(prompt: str, env_hint: str) -> str:
     return str(p)
 
 
+def _slugify(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", text.strip().lower()).strip("_")
+    return slug or "core_funnel"
+
+
+def seed_dim_features(db_path: Path, raw_features: str, project_name: str) -> int:
+    """Seed các tính năng ban đầu vào dim_features để thoát trạng thái 0 feature sau intake."""
+    if not db_path.is_file():
+        return 0
+    items = [x.strip() for x in raw_features.split(",") if x.strip()] if raw_features else []
+    if not items:
+        items = [f"{project_name} Core Funnel" if project_name and not project_name.startswith("[") else "Core Funnel"]
+
+    today = datetime.now().strftime("%Y-%m-%d")
+    conn = sqlite3.connect(db_path)
+    inserted = 0
+    try:
+        for idx, label in enumerate(items):
+            fid = "core_funnel" if not raw_features.strip() and idx == 0 else _slugify(label)
+            cur = conn.execute(
+                """INSERT OR IGNORE INTO dim_features
+                   (feature_id, feature_name, category, zone, status, created_at)
+                   VALUES (?, ?, 'core', 'foundation', 'active', ?)""",
+                (fid, label, today),
+            )
+            inserted += cur.rowcount
+        conn.commit()
+    except sqlite3.Error as e:
+        print(f"[!] Không thể seed dim_features: {e}")
+    finally:
+        conn.close()
+    return inserted
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Product OS project intake")
     parser.add_argument("--yes", action="store_true", help="Dùng giá trị mặc định cho mọi câu hỏi")
@@ -121,6 +158,7 @@ def main() -> int:
 
     print("  Từ khóa seed cho dim_search_demand (ngoài số liệu GSC tự nhiên):")
     sd_keywords = ask("  Danh sách keyword mục tiêu, phân cách bởi dấu phẩy (để trống nếu chưa có)", "")
+    features_raw = ask("  Các tính năng/luồng chính cần theo dõi, phân cách dấu phẩy (để trống = core_funnel)", "")
 
     # ---------- 3. GOOGLE SERVICES ----------
     print("\n[3/7] GOOGLE SERVICES (GA4 / GSC / GTM)")
@@ -155,6 +193,10 @@ def main() -> int:
     clarity_enabled = ask_yn("  Có Microsoft Clarity?", False)
     clarity_project = ask("    Clarity project ID", "") if clarity_enabled else ""
     clarity_ai_verified = ask_yn("    Domain AI Visibility đã được xác minh?", False) if clarity_enabled else False
+
+    meta_ads_enabled = ask_yn("  Có chạy Meta Ads (Facebook/Instagram Ads)?", False)
+    meta_ad_account_id = ask("    Meta Ad Account ID (vd: act_123456789)", "") if meta_ads_enabled else ""
+    meta_ads_access_mode = ask("    Chế độ truy cập Meta Ads (read_only | read_write_paused)", "read_only") if meta_ads_enabled else "read_only"
 
     # ---------- 4. BACKEND / CMS QUA MCP ----------
     print("\n[4/7] BACKEND / CMS (truy cập qua MCP)")
@@ -229,6 +271,8 @@ def main() -> int:
         "BING_SITE_URL": bing_site,
         "BING_AI_EXPORT_PATH": bing_ai_export,
         "CLARITY_PROJECT_ID": clarity_project,
+        "META_AD_ACCOUNT_ID": meta_ad_account_id,
+        "META_ADS_ACCESS_MODE": meta_ads_access_mode,
         "SEARCH_DEMAND_KEYWORDS": sd_keywords,
         "BACKEND_TYPE": backend_type,
         "MCP_SERVER": mcp_server,
@@ -249,6 +293,7 @@ def main() -> int:
         "BING_SITE_VERIFIED": "true" if bing_verified else "false",
         "CLARITY_ENABLED": "true" if clarity_enabled else "false",
         "CLARITY_AI_VERIFIED": "true" if clarity_ai_verified else "false",
+        "META_ADS_ENABLED": "true" if meta_ads_enabled else "false",
         "AI_VISIBILITY_GOAL_ENABLED": "true" if ai_visibility_goal else "false",
         "MCP_ENABLED": "true" if mcp_enabled else "false",
         "INGEST_CADENCE": ingest_cadence,
@@ -268,6 +313,11 @@ def main() -> int:
     except yaml.YAMLError as e:
         print(f"[!] YAML sau khi điền có lỗi: {e}")
         sys.exit(1)
+
+    db_path = REPO_ROOT / "07_ANALYTICS" / "data" / "analytics.sqlite"
+    seeded = seed_dim_features(db_path, features_raw, name)
+    if seeded:
+        print(f"[+] Đã seed {seeded} feature vào dim_features")
 
     # Copy event map mẫu nếu chưa có
     if EVENT_MAP_EXAMPLE.is_file() and not EVENT_MAP_TARGET.exists():

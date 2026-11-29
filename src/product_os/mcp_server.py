@@ -93,8 +93,8 @@ def product_os_status() -> dict:
     meta = _meta(conn)
     counts = {}
     for t in ("dim_features", "fact_funnel_daily", "fact_search_daily",
-              "fact_ai_citations", "fact_commerce_daily", "dim_search_demand",
-              "decision_audit_trail"):
+              "fact_ai_citations", "fact_commerce_daily", "fact_ads_daily",
+              "dim_search_demand", "decision_audit_trail"):
         try:
             counts[t] = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
         except sqlite3.Error:
@@ -217,6 +217,61 @@ def query_commerce() -> list:
 
 
 @mcp.tool()
+def query_ads(limit: int = 20) -> dict:
+    """Chi tiêu Meta Ads theo campaign và đối soát True Blended ROAS với backend."""
+    conn = _db()
+    campaigns = [dict(r) for r in conn.execute("""
+        SELECT campaign_name,
+               SUM(spend) AS spend,
+               SUM(impressions) AS impressions,
+               SUM(clicks) AS clicks,
+               SUM(conversions) AS reported_conversions,
+               SUM(reported_revenue) AS reported_revenue,
+               ROUND(SUM(reported_revenue) / NULLIF(SUM(spend), 0), 2) AS platform_roas
+        FROM fact_ads_daily
+        GROUP BY campaign_name
+        ORDER BY spend DESC
+        LIMIT ?""", (limit,))]
+    try:
+        blended = [dict(r) for r in conn.execute("""
+            SELECT date, ad_spend, ads_reported_revenue, backend_revenue,
+                   ga4_revenue, platform_roas, true_blended_roas
+            FROM v_ads_blended_roas
+            ORDER BY date DESC
+            LIMIT ?""", (limit,))]
+    except sqlite3.Error:
+        blended = []
+    conn.close()
+    return {"campaigns": campaigns, "blended_daily": blended}
+
+
+@mcp.tool()
+def check_ads_action_guard(
+    action: str,
+    target_id: str = "",
+    budget_change_pct: float = 0.0,
+    target_status: str = "PAUSED",
+    approved_by_user: bool = False,
+) -> dict:
+    """Chốt chặn an toàn bắt buộc trước khi thực thi bất kỳ hành động Meta Ads nào qua MCP."""
+    ws = _ws()
+    for lib_dir in (ws / "scripts" / "lib", Path(__file__).resolve().parents[2] / "scripts" / "lib"):
+        if lib_dir.is_dir() and str(lib_dir) not in sys.path:
+            sys.path.insert(0, str(lib_dir))
+    from mcp_guard import check_ads_action
+
+    pct = budget_change_pct if action == "update_budget" else None
+    return check_ads_action(
+        ws=ws,
+        action=action,
+        target_id=target_id,
+        budget_change_pct=pct,
+        target_status=target_status,
+        approved_by_user=approved_by_user,
+    )
+
+
+@mcp.tool()
 def list_decisions(status: str = "") -> list:
     """Decision audit trail. status: IN_PROGRESS | ACHIEVED | MISSED | '' = tất cả.
     Quá hạn review_date vẫn là IN_PROGRESS - chạy track_decisions.py --audit để đối soát."""
@@ -286,7 +341,7 @@ def get_project_profile() -> dict:
     cfg = _cfg()
     ds = cfg.get("data_sources") or {}
     src = {}
-    for name in ("ga4", "gsc", "gtm", "mcp"):
+    for name in ("ga4", "gsc", "gtm", "bing_webmaster", "clarity", "meta_ads", "mcp"):
         c = ds.get(name) or {}
         src[name] = {"enabled": c.get("enabled"),
                      "detail": {k: v for k, v in c.items()

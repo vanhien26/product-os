@@ -134,7 +134,7 @@ export GSC_SITE_URL="sc-domain:example.com"
     `fact_index_daily` (verdict, coverage_state, indexing_state,
     google_canonical, last_crawl_time).
   - Quota thấp (~2000 req/ngày/property) - chỉ inspect top pages GSC,
-    trang mới publish, URL nghi ngờ. KHÔNG crawl toàn site.
+    trang mới publish, URL nghi ngờ. KHÔNG crawl toàn Website.
   - Input: `--from-gsc --top N` | `--from-scan` | `--url` | `--file`.
   - Output meta: `index_dataset_mode='real'`, `index_last_run`.
 

@@ -134,3 +134,56 @@ SELECT
 FROM dim_features f
 LEFT JOIN fact_funnel_daily d ON f.feature_id = d.feature_id
 GROUP BY f.feature_id;
+
+-- 7. Bảng chi tiêu & hiệu suất quảng cáo hàng ngày (Meta Ads, Google Ads...)
+-- Dùng để đối soát reported_revenue (Pixel/CAPI) với doanh thu thật trong fact_commerce_daily.
+CREATE TABLE IF NOT EXISTS fact_ads_daily (
+    date DATE NOT NULL,
+    source TEXT NOT NULL DEFAULT 'meta_ads',
+    account_id TEXT NOT NULL DEFAULT '',
+    campaign_id TEXT NOT NULL DEFAULT '',
+    campaign_name TEXT NOT NULL DEFAULT '',
+    adset_id TEXT NOT NULL DEFAULT '',
+    adset_name TEXT NOT NULL DEFAULT '',
+    spend REAL DEFAULT 0,
+    currency TEXT DEFAULT 'VND',
+    impressions INTEGER DEFAULT 0,
+    clicks INTEGER DEFAULT 0,
+    reach INTEGER DEFAULT 0,
+    conversions INTEGER DEFAULT 0,
+    reported_revenue REAL DEFAULT 0,
+    PRIMARY KEY (date, source, account_id, campaign_id, adset_id)
+);
+
+-- 8. View đối soát Ads Spend với doanh thu thật (Backend) và GA4 theo ngày
+CREATE VIEW IF NOT EXISTS v_ads_blended_roas AS
+WITH ads AS (
+    SELECT date,
+           SUM(spend) AS ad_spend,
+           SUM(reported_revenue) AS ads_reported_revenue,
+           SUM(conversions) AS ads_reported_conversions
+    FROM fact_ads_daily
+    GROUP BY date
+),
+commerce AS (
+    SELECT date, SUM(revenue) AS backend_revenue, SUM(orders) AS backend_orders
+    FROM fact_commerce_daily
+    GROUP BY date
+),
+ga4 AS (
+    SELECT date, SUM(revenue_vnd) AS ga4_revenue
+    FROM fact_funnel_daily
+    GROUP BY date
+)
+SELECT
+    a.date,
+    a.ad_spend,
+    a.ads_reported_revenue,
+    COALESCE(c.backend_revenue, 0) AS backend_revenue,
+    COALESCE(g.ga4_revenue, 0) AS ga4_revenue,
+    COALESCE(c.backend_orders, 0) AS backend_orders,
+    ROUND(a.ads_reported_revenue / NULLIF(a.ad_spend, 0), 2) AS platform_roas,
+    ROUND(COALESCE(c.backend_revenue, 0) / NULLIF(a.ad_spend, 0), 2) AS true_blended_roas
+FROM ads a
+LEFT JOIN commerce c ON a.date = c.date
+LEFT JOIN ga4 g ON a.date = g.date;

@@ -1,0 +1,346 @@
+"""Unit tests cho Product OS core: probe_host_repo, seed_dim_features và mcp_server."""
+
+import os
+import shutil
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "src"))
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "lib"))
+sys.path.insert(0, str(REPO_ROOT / "packs" / "meta-ads"))
+sys.path.insert(0, str(REPO_ROOT / "packs" / "backend-mcp"))
+
+import check_secrets_leak  # noqa: E402
+import init_project  # noqa: E402
+import ingest_commerce_csv  # noqa: E402
+import ingest_meta_ads_csv  # noqa: E402
+import loop as loop_mod  # noqa: E402
+import probe_host_repo  # noqa: E402
+import secrets_vault  # noqa: E402
+
+try:
+    from product_os import mcp_server  # noqa: E402
+except SystemExit:
+    import types
+
+    fastmcp_mod = types.ModuleType("mcp.server.fastmcp")
+
+    class _StubFastMCP:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def tool(self):
+            return lambda fn: fn
+
+        def run(self, *args, **kwargs):
+            pass
+
+    fastmcp_mod.FastMCP = _StubFastMCP
+    mcp_mod = types.ModuleType("mcp")
+    server_mod = types.ModuleType("mcp.server")
+    sys.modules["mcp"] = mcp_mod
+    sys.modules["mcp.server"] = server_mod
+    sys.modules["mcp.server.fastmcp"] = fastmcp_mod
+    from product_os import mcp_server  # noqa: E402
+
+
+class TestProbeHostRepo(unittest.TestCase):
+    def test_detects_nextjs_and_ga4(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "package.json").write_text(
+                '{"dependencies": {"next": "15.0.0", "react": "19.0.0"}}',
+                encoding="utf-8",
+            )
+            (root / "app").mkdir()
+            (root / "app" / "layout.tsx").write_text(
+                "gtag('config', 'G-ABC1234567');",
+                encoding="utf-8",
+            )
+            res = probe_host_repo.probe_repo(root)
+            self.assertEqual(res["stack"]["project_kind"], "web_app")
+            self.assertIn("Next.js", res["stack"]["frameworks"])
+            self.assertIn("ga4", res["analytics"]["sdks"])
+            self.assertEqual(res["recommendation"]["recommended_pack"], "packs/web-analytics")
+            self.assertFalse(res["graphify"]["has_graph"])
+
+            res_capped = probe_host_repo.probe_repo(root, max_files=1)
+            self.assertTrue(res_capped["graphify"]["needs_deep_code_map"])
+
+    def test_detects_python_backend_and_posthog(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "pyproject.toml").write_text(
+                '[project]\ndependencies = ["fastapi", "posthog"]',
+                encoding="utf-8",
+            )
+            res = probe_host_repo.probe_repo(root)
+            self.assertEqual(res["stack"]["project_kind"], "backend_api")
+            self.assertIn("FastAPI", res["stack"]["frameworks"])
+            self.assertEqual(res["recommendation"]["recommended_pack"], "_template_pack")
+
+
+class TestInitProjectSeed(unittest.TestCase):
+    def test_seed_dim_features_default_and_custom(self):
+        schema_sql = (REPO_ROOT / "07_ANALYTICS" / "schema.sql").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "analytics.sqlite"
+            conn = sqlite3.connect(db)
+            conn.executescript(schema_sql)
+            conn.close()
+
+            n1 = init_project.seed_dim_features(db, "", "DemoWeb")
+            self.assertEqual(n1, 1)
+            n2 = init_project.seed_dim_features(db, "Checkout Flow, Pricing Page", "DemoWeb")
+            self.assertEqual(n2, 2)
+
+            conn = sqlite3.connect(db)
+            rows = [r[0] for r in conn.execute("SELECT feature_id FROM dim_features ORDER BY feature_id")]
+            conn.close()
+            self.assertEqual(rows, ["checkout_flow", "core_funnel", "pricing_page"])
+
+
+class TestMcpServer(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.ws = Path(self.tmp)
+        (self.ws / "07_ANALYTICS" / "data").mkdir(parents=True)
+        db = self.ws / "07_ANALYTICS" / "data" / "analytics.sqlite"
+        conn = sqlite3.connect(db)
+        conn.executescript((REPO_ROOT / "07_ANALYTICS" / "schema.sql").read_text(encoding="utf-8"))
+        conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('dataset_mode', 'real')")
+        conn.commit()
+        conn.close()
+
+        (self.ws / "config.yaml").write_text(
+            "project:\n"
+            "  name: TestProj\n"
+            "  domain: test.local\n"
+            "data_sources:\n"
+            "  ga4:\n    enabled: true\n"
+            "  gsc:\n    enabled: true\n"
+            "  gtm:\n    enabled: false\n"
+            "  bing_webmaster:\n    enabled: true\n"
+            "  clarity:\n    enabled: true\n"
+            "  mcp:\n    enabled: false\n",
+            encoding="utf-8",
+        )
+        self.old_env = os.environ.get("PRODUCT_OS_ROOT")
+        os.environ["PRODUCT_OS_ROOT"] = str(self.ws)
+
+    def tearDown(self):
+        if self.old_env is None:
+            os.environ.pop("PRODUCT_OS_ROOT", None)
+        else:
+            os.environ["PRODUCT_OS_ROOT"] = self.old_env
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_profile_and_decisions(self):
+        profile = mcp_server.get_project_profile()
+        self.assertIn("bing_webmaster", profile["data_sources"])
+        self.assertIn("clarity", profile["data_sources"])
+        self.assertTrue(profile["data_sources"]["clarity"]["enabled"])
+
+        status = mcp_server.product_os_status()
+        self.assertEqual(status["project"], "TestProj")
+        self.assertEqual(status["dataset_mode"], "real")
+
+        created = mcp_server.log_decision(
+            decision_name="Add pricing FAQ",
+            metric_name="cvr",
+            baseline_val=1.5,
+            target_val=2.5,
+            review_date="2026-12-31",
+        )
+        self.assertIn("id", created)
+        decisions = mcp_server.list_decisions("IN_PROGRESS")
+        self.assertEqual(len(decisions), 1)
+        self.assertEqual(decisions[0]["decision_name"], "Add pricing FAQ")
+
+    def test_meta_ads_ingest_and_blended_roas(self):
+        csv_path = self.ws / "meta.csv"
+        csv_path.write_text(
+            "Day,Campaign name,Ad set name,Amount spent (VND),Impressions,Link clicks,Purchases,Purchases conversion value\n"
+            "2026-11-28,Campaign_A,Adset_1,1000000,50000,800,10,5000000\n",
+            encoding="utf-8",
+        )
+        rows = ingest_meta_ads_csv.parse_csv_rows(csv_path, account_id="act_999")
+        self.assertEqual(len(rows), 1)
+        db = self.ws / "07_ANALYTICS" / "data" / "analytics.sqlite"
+        conn = sqlite3.connect(db)
+        conn.execute(
+            "INSERT INTO dim_features VALUES ('core_funnel','Core','core','foundation','active','2026-11-28')"
+        )
+        conn.execute(
+            "INSERT INTO fact_commerce_daily VALUES ('2026-11-28','core_funnel',4,3000000,'VND','woocommerce',4)"
+        )
+        ingest_meta_ads_csv.upsert_ads_rows(conn, rows)
+        conn.commit()
+        conn.close()
+
+        ads = mcp_server.query_ads()
+        self.assertEqual(len(ads["campaigns"]), 1)
+        self.assertEqual(ads["campaigns"][0]["platform_roas"], 5.0)
+        self.assertEqual(ads["blended_daily"][0]["true_blended_roas"], 3.0)
+
+    def test_commerce_csv_ingest_groups_and_seeds_feature(self):
+        orders_csv = self.ws / "orders.csv"
+        orders_csv.write_text(
+            "created_at,total_price,currency\n"
+            "2026-11-28T10:00:00,1500000,VND\n"
+            "2026-11-28T14:30:00,2500000,VND\n",
+            encoding="utf-8",
+        )
+        rows = ingest_commerce_csv.aggregate_commerce_csv(orders_csv, source="woocommerce")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["orders"], 2)
+        self.assertEqual(rows[0]["revenue"], 4000000.0)
+
+        db = self.ws / "07_ANALYTICS" / "data" / "analytics.sqlite"
+        conn = sqlite3.connect(db)
+        inserted = ingest_commerce_csv.upsert_commerce_rows(conn, rows)
+        conn.commit()
+        conn.close()
+        self.assertEqual(inserted, 1)
+        commerce = mcp_server.query_commerce()
+        self.assertEqual(commerce[0]["revenue"], 4000000.0)
+
+    def test_mcp_ads_guard_blocks_unsafe_and_allows_approved(self):
+        # 1. Mặc định không có meta_ads -> read_only -> chặn update_budget
+        blocked_ro = mcp_server.check_ads_action_guard(
+            action="update_budget", target_id="adset_1", budget_change_pct=10.0, approved_by_user=True
+        )
+        self.assertFalse(blocked_ro["allowed"])
+
+        # Bật read_write_paused trong config + tạo thư mục scripts/lib cho workspace tạm
+        (self.ws / "scripts" / "lib").mkdir(parents=True)
+        shutil.copy2(REPO_ROOT / "scripts" / "lib" / "mcp_guard.py", self.ws / "scripts" / "lib" / "mcp_guard.py")
+        (self.ws / "packs" / "meta-ads").mkdir(parents=True)
+        shutil.copy2(REPO_ROOT / "packs" / "meta-ads" / "benchmarks.yaml", self.ws / "packs" / "meta-ads" / "benchmarks.yaml")
+        (self.ws / "config.yaml").write_text(
+            "project:\n  name: TestProj\n  domain: test.local\n"
+            "data_sources:\n  meta_ads:\n    enabled: true\n    access_mode: read_write_paused\n",
+            encoding="utf-8",
+        )
+
+        # 2. Tạo campaign ACTIVE -> bị chặn
+        blocked_active = mcp_server.check_ads_action_guard(
+            action="create_campaign", target_status="ACTIVE", approved_by_user=True
+        )
+        self.assertFalse(blocked_active["allowed"])
+
+        # 3. Tăng budget 35% (>20%) -> bị chặn
+        blocked_pct = mcp_server.check_ads_action_guard(
+            action="update_budget", target_id="adset_1", budget_change_pct=35.0, approved_by_user=True
+        )
+        self.assertFalse(blocked_pct["allowed"])
+
+        # 4. Tăng budget 15% nhưng chưa duyệt -> bị chặn
+        blocked_no_approve = mcp_server.check_ads_action_guard(
+            action="update_budget", target_id="adset_1", budget_change_pct=15.0, approved_by_user=False
+        )
+        self.assertFalse(blocked_no_approve["allowed"])
+
+        # 5. Đủ điều kiện an toàn -> được phép & ghi audit log + kích hoạt cooldown cho lần gọi kế tiếp
+        ok = mcp_server.check_ads_action_guard(
+            action="update_budget", target_id="adset_1", budget_change_pct=15.0, approved_by_user=True
+        )
+        self.assertTrue(ok["allowed"])
+        self.assertTrue((self.ws / "07_ANALYTICS" / "data" / "mcp_audit.jsonl").is_file())
+
+        # 6. Sửa lại cùng target_id ngay sau đó -> bị chặn bởi cooldown 48h
+        blocked_cooldown = mcp_server.check_ads_action_guard(
+            action="update_budget", target_id="adset_1", budget_change_pct=10.0, approved_by_user=True
+        )
+        self.assertFalse(blocked_cooldown["allowed"])
+
+
+class TestSecretsVault(unittest.TestCase):
+    def test_encrypt_decrypt_mask_and_wrong_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vault_file = root / ".secrets.enc"
+            key_file = root / "master.key"
+            secret_token = "EAABsbCS1234567890SUPERSECRET"
+
+            secrets_vault.set_secret("META_ACCESS_TOKEN", secret_token, vault_path=vault_file, key_path=key_file)
+            self.assertTrue(vault_file.is_file())
+            self.assertTrue(key_file.is_file())
+
+            # Đảm bảo không có plaintext trong file mã hóa trên đĩa
+            raw_disk = vault_file.read_text(encoding="utf-8")
+            self.assertNotIn(secret_token, raw_disk)
+
+            # Giải mã đúng với key hợp lệ
+            self.assertEqual(
+                secrets_vault.get_secret("META_ACCESS_TOKEN", vault_path=vault_file, key_path=key_file),
+                secret_token,
+            )
+
+            # list_masked chỉ trả về giá trị đã che
+            masked = secrets_vault.list_masked(vault_path=vault_file, key_path=key_file)
+            self.assertNotIn(secret_token, masked["META_ACCESS_TOKEN"])
+            self.assertIn("***", masked["META_ACCESS_TOKEN"])
+
+            # Sai key -> ném ValueError
+            wrong_key = root / "wrong.key"
+            wrong_key.write_bytes(b"wrong-master-key-material")
+            with self.assertRaises(ValueError):
+                secrets_vault.get_secret("META_ACCESS_TOKEN", vault_path=vault_file, key_path=wrong_key)
+
+
+class TestSecurityAndLoopSignals(unittest.TestCase):
+    def test_secret_leak_scanner_detects_plaintext_token(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "clean.md").write_text("# Clean doc\nNo secrets here.\n", encoding="utf-8")
+            self.assertEqual(check_secrets_leak.scan_directory(root), [])
+
+            (root / "config.yaml").write_text("token: EAABsbCS1234567890ABCDEFGHIJKLMN\n", encoding="utf-8")
+            findings = check_secrets_leak.scan_directory(root)
+            self.assertEqual(len(findings), 1)
+            self.assertEqual(findings[0]["type"], "META_ACCESS_TOKEN")
+
+    def test_commerce_csv_filters_cancelled_and_refunded_orders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "orders.csv"
+            csv_path.write_text(
+                "created_at,total_price,status,currency\n"
+                "2026-11-28,1000000,completed,VND\n"
+                "2026-11-28,5000000,cancelled,VND\n"
+                "2026-11-28,2000000,refunded,VND\n",
+                encoding="utf-8",
+            )
+            rows = ingest_commerce_csv.aggregate_commerce_csv(csv_path, source="woocommerce")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["orders"], 1)
+            self.assertEqual(rows[0]["revenue"], 1000000.0)
+
+    def test_loop_detects_over_attributed_ads(self):
+        schema_sql = (REPO_ROOT / "07_ANALYTICS" / "schema.sql").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "analytics.sqlite"
+            conn = sqlite3.connect(db)
+            conn.executescript(schema_sql)
+            conn.execute(
+                "INSERT INTO dim_features VALUES ('core_funnel','Core','core','foundation','active','2026-11-28')"
+            )
+            conn.execute(
+                "INSERT INTO fact_commerce_daily VALUES ('2026-11-28','core_funnel',2,2000000,'VND','woocommerce',2)"
+            )
+            conn.execute(
+                "INSERT INTO fact_ads_daily VALUES ('2026-11-28','meta_ads','act_1','c1','Camp1','a1','Adset1',1000000,'VND',10000,200,8000,5,5000000)"
+            )
+            conn.commit()
+            signals = loop_mod.evaluate_ads_signals(conn, REPO_ROOT / "packs" / "meta-ads" / "benchmarks.yaml")
+            conn.close()
+            self.assertTrue(any("OVER_ATTRIBUTED_ADS" in s for s in signals))
+
+
+if __name__ == "__main__":
+    unittest.main()

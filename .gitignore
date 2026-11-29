@@ -17,6 +17,9 @@ packs/web-analytics/ga4_event_map.draft.yaml
 
 # Usage log của llm_client.py (artifact, không commit)
 07_ANALYTICS/data/llm_usage.jsonl
+07_ANALYTICS/data/mcp_audit.jsonl
+07_ANALYTICS/data/.secrets.enc
+*.key
 
 # Python packaging
 *.egg-info/
@@ -32,3 +35,6 @@ reports/web_scan.md
 reports/web_review.md
 reports/cwv.json
 reports/cwv.md
+
+# Knowledge graph cục bộ của /graphify (tùy chọn, không commit)
+graphify-out/

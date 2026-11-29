@@ -4,6 +4,7 @@ defaults:
   mutating_actions: preview_then_approve
   external_push: explicit_user_request
   secrets: never_print_or_commit
+  secrets_storage: encrypted_vault_07_ANALYTICS_data_secrets_enc_with_external_key
   credentials_onboarding: must_ask_user_for_path_per_project
   service_account_policy: one_sa_per_project_no_sharing
   pii: do_not_collect_or_persist
@@ -22,3 +23,11 @@ failure_handling:
   - preserve_existing_user_changes
   - report_partial_completion
   - do_not_claim_sync_success_without_verification
+
+external_mcp_guard:
+  default_access_mode: read_only
+  require_guard_tool_before_write: check_ads_action_guard
+  require_paused_on_create: true
+  max_budget_change_pct_per_edit: 20
+  cooldown_hours_between_edits: 48
+  audit_log: 07_ANALYTICS/data/mcp_audit.jsonl

@@ -132,6 +132,20 @@ else
     bad "test_data_pipeline.py (data pipeline regression)"
 fi
 
+# 14. Unit tests cho core (probe, intake seed, MCP server)
+if $VPY -m unittest discover -s tests >/dev/null 2>&1; then
+    ok "unittest (tests/test_core.py)"
+else
+    bad "unittest (tests/test_core.py)"
+fi
+
+# 15. Secret leak scanner (chặn rò rỉ plaintext token/private key)
+if $VPY scripts/check_secrets_leak.py >/dev/null 2>&1; then
+    ok "check_secrets_leak.py"
+else
+    bad "check_secrets_leak.py (phát hiện plaintext secret)"
+fi
+
 echo "========================================================================"
 echo " KẾT QUẢ: $PASS PASS - $FAIL FAIL"
 echo "========================================================================"

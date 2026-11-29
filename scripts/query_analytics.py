@@ -168,8 +168,8 @@ def query_check_dataset() -> None:
 
     counts = {}
     for t in ("dim_features", "fact_funnel_daily", "fact_search_daily",
-              "fact_ai_citations", "fact_commerce_daily", "dim_search_demand",
-              "fact_index_daily", "decision_audit_trail"):
+              "fact_ai_citations", "fact_commerce_daily", "fact_ads_daily",
+              "dim_search_demand", "fact_index_daily", "decision_audit_trail"):
         try:
             counts[t] = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
         except sqlite3.Error:

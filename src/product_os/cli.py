@@ -110,6 +110,9 @@ INGEST_SCRIPTS = {
     "ga4-csv": "packs/web-analytics/ingest_ga4_csv.py",
     "gsc-csv": "packs/web-analytics/ingest_gsc_csv.py",
     "ai-citations-csv": "packs/web-analytics/ingest_ai_citations_csv.py",
+    "meta-ads": "packs/meta-ads/ingest_meta_ads_api.py",
+    "meta-ads-csv": "packs/meta-ads/ingest_meta_ads_csv.py",
+    "commerce-csv": "packs/backend-mcp/ingest_commerce_csv.py",
 }
 
 
@@ -125,7 +128,7 @@ def cmd_ingest(root: str, rest: list) -> int:
     if not script:
         print(f"[!] Nguồn '{source}' không hợp lệ. Chọn: {', '.join(INGEST_SCRIPTS)}")
         return 1
-    if source in ("ga4-csv", "gsc-csv", "ai-citations-csv") and not args:
+    if source in ("ga4-csv", "gsc-csv", "ai-citations-csv", "meta-ads-csv", "commerce-csv") and not args:
         print(f"[!] Cần truyền đường dẫn file CSV: product-os ingest {source} <file.csv>")
         return 1
     return run_script(ws, script, args)
@@ -185,6 +188,7 @@ def cmd_mcp(root: str, rest: list) -> int:
 DISPATCH = {
     "init": lambda root, rest: cmd_init(rest),
     "setup": cmd_setup,
+    "probe": lambda root, rest: cmd_passthrough(root, "scripts/probe_host_repo.py", rest),
     "intake": cmd_intake,
     "scan": lambda root, rest: cmd_passthrough(root, "scripts/scan_web.py", rest),
     "cwv": lambda root, rest: cmd_passthrough(root, "scripts/check_cwv.py", rest),
@@ -199,6 +203,7 @@ DISPATCH = {
     "doctor": cmd_doctor,
     "knowledge-check": lambda root, rest: cmd_passthrough(
         root, "scripts/check_knowledge_freshness.py", rest),
+    "secrets": lambda root, rest: cmd_passthrough(root, "scripts/lib/secrets_vault.py", rest),
     "mcp": lambda root, rest: cmd_mcp(root, rest),
 }
 
@@ -206,12 +211,13 @@ USAGE = """product-os - Product OS CLI
 
   init [--repo URL] [--ref REF] [--dir NAME]   Clone template -> ./product-os
   setup                                        Tạo .venv + deps + init DB
+  probe [--target DIR] [--json]                Quét repo chủ nhận diện stack & SDK đo lường
   intake [args]                                Hỏi thông tin dự án -> config.yaml
   scan [--url URL] [--max-pages N]            Quét website và xuất báo cáo lỗi
   cwv [--url URL|--from-scan|--from-gsc]      Core Web Vitals qua PageSpeed Insights (cần PSI_API_KEY)
   loop [--ingest|--inspect N|--audit|--knowledge|--cwv|--dashboard|--all]  Chạy 1 chu kỳ Operating Loop
   review-web [args]                            Tạo lại review từ scan và GSC hiện có
-  ingest <ga4|gsc|gsc-inspect|gtm|ga4-csv|gsc-csv|ai-citations-csv> [args]  Nạp dữ liệu
+  ingest <ga4|gsc|gsc-inspect|gtm|ga4-csv|gsc-csv|ai-citations-csv|meta-ads|meta-ads-csv|commerce-csv> [args]  Nạp dữ liệu
   dashboard [args]                             Sinh dashboard.html
   query [args]                                 Truy vấn data mart
   decide [args]                                Decision log (track_decisions.py)
@@ -219,6 +225,7 @@ USAGE = """product-os - Product OS CLI
   verify                                       Smoke test kernel
   doctor                                       Trạng thái workspace + env credentials
   knowledge-check [args]                       Kiểm tra độ mới tri thức
+  secrets <set|list|delete> [key]              Quản lý vault mã hóa credentials
   mcp                                          Chạy MCP server (stdio) - agent "Product OS"
 
 Global: --root <dir> đặt ở bất kỳ đâu (hoặc env PRODUCT_OS_ROOT).

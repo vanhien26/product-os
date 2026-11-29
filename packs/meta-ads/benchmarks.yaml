@@ -1,0 +1,21 @@
+# ==============================================================================
+# META ADS BENCHMARKS & GUARDRAILS (điền theo thực tế từng dự án)
+# ==============================================================================
+# Để null nếu dự án chưa xác định ngưỡng; agent phải hỏi lại thay vì tự bịa số.
+
+version: "1.0"
+
+financial_guardrails:
+  currency: "VND"
+  target_blended_roas: null        # vd: 2.5 (backend_revenue / ad_spend)
+  max_cpa: null                    # chi phí tối đa chấp nhận trên 1 đơn hàng thật
+  over_attribution_ratio: 1.5      # cảnh báo nếu platform_roas / true_blended_roas > 1.5x
+
+delivery_guardrails:
+  min_weekly_conversions_for_learning: 50  # chuẩn Learning Phase của Meta
+  cooldown_hours_between_edits: 48         # không sửa budget liên tiếp trong 48h
+  max_budget_change_pct_per_edit: 20       # tránh reset Learning Phase
+
+creative_guardrails:
+  max_frequency_7d: 3.0            # vượt ngưỡng này kèm CTR giảm -> dấu hiệu creative fatigue
+  min_ctr_pct: null                # điền theo ngành hàng (vd: 1.0)

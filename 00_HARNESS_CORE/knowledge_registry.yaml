@@ -123,6 +123,24 @@ entries:
     owner: Product Lead
     used_for: [ai_citation_ingest, geo_measurement]
 
+  - id: meta_ads_audit_skill
+    path: .agents/skills/meta-ads-audit/SKILL.md
+    domain: paid_ads
+    type: review_protocol
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [meta_ads_audit, blended_roas, creative_fatigue]
+
+  - id: meta_ads_benchmarks
+    path: packs/meta-ads/benchmarks.yaml
+    domain: paid_ads
+    type: config_guardrail
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [meta_ads_audit, cpa_roas_thresholds]
+
   # --- Decision & Incubator ---
   - id: decision_log
     path: 08_DECISION_LOG/decision_log.md

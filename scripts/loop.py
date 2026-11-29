@@ -137,7 +137,55 @@ def evaluate_signals() -> list:
         except (ValueError, OSError):
             pass
 
+    # 6. Meta Ads: kiểm tra lệch ROAS thật & target ROAS trên cửa sổ 7 ngày gần nhất
+    signals.extend(evaluate_ads_signals(conn, REPO_ROOT / "packs" / "meta-ads" / "benchmarks.yaml"))
+
     conn.close()
+    return signals
+
+
+def evaluate_ads_signals(conn: sqlite3.Connection, benchmarks_path: Path) -> list[str]:
+    """Phát hiện tín hiệu OVER_ATTRIBUTED_ADS và LOW_BLENDED_ROAS từ 7 ngày gần nhất."""
+    signals: list[str] = []
+    over_ratio = 1.5
+    target_roas = None
+    if benchmarks_path.is_file():
+        try:
+            import yaml
+            bench = yaml.safe_load(benchmarks_path.read_text(encoding="utf-8")) or {}
+            fin = bench.get("financial_guardrails") or {}
+            over_ratio = float(fin.get("over_attribution_ratio") or 1.5)
+            target_roas = fin.get("target_blended_roas")
+        except Exception:
+            pass
+
+    try:
+        row = conn.execute("""
+            SELECT SUM(ad_spend) AS spend,
+                   SUM(ads_reported_revenue) AS rep_rev,
+                   SUM(backend_revenue) AS be_rev
+            FROM v_ads_blended_roas
+            WHERE date >= date((SELECT MAX(date) FROM fact_ads_daily), '-6 days')
+        """).fetchone()
+    except sqlite3.Error:
+        return signals
+
+    if not row or not row[0] or row[0] <= 0:
+        return signals
+    spend, rep_rev, be_rev = float(row[0]), float(row[1] or 0), float(row[2] or 0)
+    if be_rev <= 0:
+        return signals
+
+    platform_roas = rep_rev / spend
+    blended_roas = be_rev / spend
+    if blended_roas > 0 and (platform_roas / blended_roas) > over_ratio:
+        signals.append(
+            f"OVER_ATTRIBUTED_ADS: Platform ROAS ({platform_roas:.2f}x) lệch >{over_ratio:.1f}x so với True Blended ROAS ({blended_roas:.2f}x) trong 7 ngày qua"
+        )
+    if target_roas is not None and blended_roas < float(target_roas):
+        signals.append(
+            f"LOW_BLENDED_ROAS: True Blended ROAS ({blended_roas:.2f}x) thấp hơn ngưỡng mục tiêu ({float(target_roas):.2f}x)"
+        )
     return signals
 
 
