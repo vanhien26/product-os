@@ -1,106 +1,114 @@
 # Product OS
 
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)](pyproject.toml)
-[![MCP](https://img.shields.io/badge/MCP-11%20tools-6f42c1)](#agent-product-os-qua-mcp)
-[![Verify](https://img.shields.io/badge/verify-14%20checks-brightgreen)](scripts/verify.sh)
+[![MCP](https://img.shields.io/badge/MCP-12%20tools-6f42c1)](#work-with-an-ai-agent)
+[![Verify](https://img.shields.io/badge/verify-15%20checks-brightgreen)](scripts/verify.sh)
 
-![Product OS Architecture](assets/product-os-overview.jpg)
+![Product OS operating loop](assets/product-os-overview-v2.png)
 
-> **Embedded AI Product Manager Agent cho Setup & Execution.** Cài vào bất kỳ repo dự án nào trong 5 phút, Product OS tự nhận diện stack (`probe`), thiết lập Data Mart hợp nhất (GA4, Search Console, GTM, Meta Ads, Backend qua MCP), và vận hành cùng bạn như một trợ lý thực thi có kỷ luật: mọi con số phải có nguồn, mọi quyết định phải có hạn đối soát.
+**Turn a website audit into a growth plan you can measure.** Product OS helps SEO, GEO, content, and web growth teams inspect a website, identify pages worth improving, connect search and conversion data, and revisit the results after changes ship.
 
-Không phải dashboard tĩnh. Không phải bộ tài liệu lý thuyết. Đây là **hệ điều hành sản phẩm nhúng thẳng vào codebase**: tri thức có cấu trúc + dữ liệu thật + vòng lặp thực thi khép kín.
+It runs inside a project repository. After onboarding, it scans the public website and produces a technical report plus a web review. When you connect data sources, it can add search demand, AI citations, funnel events, ad spend, and actual commerce data to the picture. It does not promise rankings, citations, brand growth, or sales from a scan alone.
 
----
+## The problems it helps solve
 
-## Vấn đề nó giải quyết
+| Your question | What Product OS can contribute | What you decide |
+|---|---|---|
+| Why are important pages hard to discover? | Scan HTTP status, robots rules, `noindex`, canonical hints, sitemap coverage, internal links, and selected on-page signals. Add GSC URL Inspection and PageSpeed Insights when configured. | Which template, URL, or deployment rule to fix first. |
+| Which content should we improve? | Match scanned URLs with GSC page data and show the affected pages. The review protocol guides checks for search intent, topical coverage, and content evidence. | Whether to update, consolidate, create, or leave a page alone after reading it and checking demand. |
+| Is our brand visible in AI answers? | Store Bing AI Performance and Clarity AI Visibility citations by source, page or query view, and period after a normalized import. | Whether a change in citation activity is meaningful after checking the source's scope and comparable periods. |
+| Does search traffic create business value? | Bring GA4 funnel data and optional backend commerce data into a local data mart. Compare them with search and paid media signals. | Which journey or CTA deserves a conversion experiment, and how to measure its outcome. |
+| Did the work help? | Record a baseline, target, owner, and review date in the decision log; rerun scans and refresh source data. | Keep, revise, or stop the change based on verified results. |
 
-Khi phát triển sản phẩm hoặc tăng trưởng web/app, dữ liệu và quyết định thường bị đứt gãy:
+**For brand growth:** Make useful pages discoverable, check whether key claims have credible evidence and clear ownership, review gaps in the topics your audience actually searches for, and observe citations where data is available. Content quality and E-E-A-T require human review; the scanner cannot certify them.
 
-- **Dữ liệu nằm rải rác nhiều nơi:** GA4 có traffic, GSC có từ khóa, Meta Ads báo ROAS cao, Backend có đơn hàng thật nhưng không ai đối soát chéo để phát hiện tracking ảo.
-- **Setup đo lường thủ công tốn thời gian:** Mỗi lần gắn vào một repo mới lại phải tự dò codebase xem đang dùng framework gì, đã gắn SDK nào, thiếu event nào.
-- **AI chat trả lời chung chung:** Hỏi AI về tăng trưởng thường nhận được lời khuyên sáo rỗng vì AI không thấy phễu thật, không có baseline và không nhớ các quyết định đã chốt tuần trước.
+**For sales growth:** Connect landing page intent to the next user action, inspect funnel measurement, and reconcile reported conversions with backend orders where available. Product OS supports a measurable CRO workflow; it does not automatically attribute revenue to an SEO fix.
 
-Product OS gom tất cả về thư mục `./product-os/` ngay trong repo của bạn và đặt một **Agent Kernel** có kỷ luật lên trên: phân tích theo `What -> So What -> Now What`, cấm số liệu trần trụi, và ép mọi thay đổi phải qua sổ cái `decision_audit_trail`.
-
----
-
-## Thành phần cốt lõi
-
-| Thành phần | Vai trò |
-|---|---|
-| **Host Probe (`product-os probe`)** | Quét repo chủ để nhận diện framework (Next.js, React, Python, Flutter, WordPress...), phát hiện SDK đo lường sẵn có và gợi ý `domain_pack` |
-| **Data Mart (`07_ANALYTICS/schema.sql`)** | SQLite cục bộ hợp nhất funnel, search, index coverage, AI citations, Meta Ads spend và backend commerce |
-| **MCP Server (`product-os mcp`)** | Expose 11 tools cho AI coding agents (Antigravity, Claude, Cursor, Devin) truy vấn số liệu và ghi quyết định ngay trong phiên code |
-| **CLI (`product-os`)** | Điều phối trọn vòng đời: `init` -> `setup` -> `probe` -> `intake` -> `scan` -> `ingest` -> `loop` -> `dashboard` -> `verify` |
-| **AI PM "Klaus"** | Vai trò phản biện độc lập, từ chối tính năng thừa, bắt buộc bộ ba Evidence (Product Benchmark, Research/Paper, Incubator Idea) |
-| **Dashboard (`dashboard.html`)** | Báo cáo HTML tĩnh mở thẳng trên trình duyệt: phễu chuyển đổi, search, đối soát doanh thu, decisions, RICE |
-
----
-
-## Vòng đời vận hành: Establishment -> Scan & Action -> Loop
+## How the workflow works
 
 ```mermaid
 flowchart LR
-    subgraph EST["1. ESTABLISHMENT - Setup"]
-        A["init -> setup -> probe"] --> B["intake + seed dim_features"]
-        B --> C["Credentials & Event map"]
-        C --> D["Backfill ingest<br/>dataset_mode=real"]
-    end
-
-    subgraph SA["2. SCAN & ACTION - Execution"]
-        E["scan · cwv · gsc-inspect"] --> F["review-web + skills"]
-        F --> G["query · query_ads · prioritize"]
-        G --> H["decide<br/>log + baseline/target"]
-    end
-
-    subgraph LOOP["3. LOOP - Audit liên tục"]
-        I["ingest theo cadence"] --> J["decide --audit"]
-        J --> K["loop.py<br/>evaluate_signals"]
-        K --> L["dashboard + freshness"]
-    end
-
-    D --> E
-    H --> I
-    L -->|"tín hiệu xấu:<br/>coverage FAIL · CWV poor ·<br/>decision MISSED"| E
+    A["Onboard project<br/>inspect codebase"] --> B["Scan website<br/>find page issues"]
+    B --> C["Connect search,<br/>citation and funnel data"]
+    C --> D["Review content,<br/>trust and conversion"]
+    D --> E["Fix and record<br/>a decision"]
+    E --> F["Measure the result<br/>against baseline"]
+    F --> B
 ```
 
-1. **Establishment (Setup 1 lần):** `init` -> `setup` -> `probe` (nhận diện stack & SDK) -> `intake` (điền `config.yaml` và tự động seed `dim_features`) -> nạp dữ liệu lịch sử để `dataset_mode=real`.
-2. **Scan & Action (Execution định kỳ/on-demand):** Quét lỗi kỹ thuật (`scan`, `cwv`), kiểm tra index (`ingest gsc-inspect`), đối soát phễu và chi tiêu quảng cáo (`query`, `query_ads`), xếp hạng RICE và ghi nhận quyết định (`decide`).
-3. **Loop (Vận hành liên tục):** `product-os loop` tự chạy chu kỳ ingest -> audit -> kiểm tra tín hiệu -> dựng lại dashboard. Khi có chỉ số tụt hoặc quyết định `MISSED`, hệ thống báo tín hiệu quay lại Pha 2.
+The scan gives you evidence from public HTML and HTTP. The generated `reports/web_review.md` groups issues and points to technical SEO, content, topical authority, E-E-A-T, and CRO checks. A reviewer must inspect the actual pages before approving content or brand recommendations. The [SEO/GEO review protocol](packs/web-analytics/seo_geo_review.md) explains the evidence needed for each decision.
 
-Chi tiết exit criteria từng pha: [00_HARNESS_CORE/OPERATING_LOOP.md](00_HARNESS_CORE/OPERATING_LOOP.md).
+## Start with a website
 
----
-
-## Quickstart trong 5 phút
+Install the CLI with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-# 1. Cài CLI (chạy một lần trên máy)
 uv tool install git+https://github.com/vanhien26/product-os.git
+```
 
-# 2. Gắn vào repo dự án của bạn
-cd my-project
-product-os init                 # clone template -> ./product-os/
-product-os setup                # tạo .venv + cài deps + khởi tạo Data Mart
-product-os probe                # quét repo chủ, nhận diện framework & SDK đo lường
-product-os intake               # điền config.yaml, seed dim_features, quét URL công khai
+Run these commands from the repository that owns the website:
 
-# 3. Nạp dữ liệu thật (chọn nguồn bạn đang dùng)
+```bash
+cd my-website
+product-os init       # Add ./product-os/ to the repository
+product-os setup      # Create the Python environment and local data mart
+product-os probe      # Inspect the host codebase and analytics SDKs
+product-os intake     # Enter project details, then scan the public website
+product-os verify     # Check the workspace
+```
+
+`intake` asks for the project name, website URL, goals, funnel, and available data sources. Provide actual values; the template does not invent them. Once onboarding finishes, inspect `product-os/reports/web_scan.md` and `product-os/reports/web_review.md`.
+
+To scan later or limit scope:
+
+```bash
+product-os scan --url https://example.com --max-pages 30
+product-os review-web
+```
+
+The scan is bounded and covers publicly accessible HTML and HTTP. It cannot inspect logged-in journeys or JavaScript rendered content. Use `product-os cwv --url https://example.com` for a separate PageSpeed Insights check when `PSI_API_KEY` is configured. Run `product-os intake --skip-scan` if the site is not ready to scan.
+
+## Add evidence for SEO, GEO, and conversion decisions
+
+Connect only the sources your project has access to. Examples:
+
+```bash
 product-os ingest gtm /path/to/gtm-export.json
 product-os ingest ga4 --days 30
 product-os ingest gsc --days 90
-product-os ingest meta-ads-csv /path/to/meta-ads-export.csv   # hoặc meta-ads --days 30
-
-# 4. Kiểm tra và xem kết quả
-product-os verify               # chạy 14 kiểm tra khói + unit tests
-product-os dashboard            # xuất dashboard.html mở trực tiếp bằng trình duyệt
+product-os ingest gsc-inspect --from-scan
+product-os ingest ai-citations-csv /path/to/normalized-citations.csv
+product-os ingest commerce-csv /path/to/orders.csv
+product-os ingest meta-ads-csv /path/to/meta-ads-export.csv
+product-os query --check-dataset
+product-os dashboard
 ```
 
----
+| Source | The question it helps answer | Access needed |
+|---|---|---|
+| Google Search Console | Which queries and pages get search exposure? Are selected URLs indexed? | Verified property; API access or CSV for search data. |
+| GA4 and GTM | Do visitors take the intended next step? Are events defined correctly? | Configured property, event map, and API access or exports. |
+| Bing Webmaster Tools | Which pages appear as citations in supported AI answers? | Verified site and an AI Performance export normalized to the citation CSV format. |
+| Microsoft Clarity | What citation activity appears in AI Visibility? How do identified AI referrals behave after a click? | Verified AI Visibility domain for citation data; Clarity access for referral analysis. |
+| Backend or CMS | Did a measured journey produce real orders or revenue? | Project specific adapter or supported commerce CSV. |
+| Meta Ads | How does paid spend compare with business outcomes? | Read-only Insights access or CSV export. |
 
-## Agent "Product OS" qua MCP
+The current Product OS citation importer reads a **normalized CSV**. Bing AI Performance and Clarity AI Visibility are not authenticated directly by this repository. Citation counts do not equal clicks or sales, and the two sources may overlap. Keep source, view, and reporting period separate. See the [AI citation data contract](packs/web-analytics/ai_citations.md).
 
-Khai báo vào cấu hình MCP của AI client (Antigravity, Cursor, Claude...):
+Run `product-os doctor` to inspect connection readiness. Check `dataset_mode` before interpreting reports: `sample` means demonstration data, not real business performance. The static dashboard is a local summary of available data, not a live analytics connection.
+
+## Turn findings into work
+
+1. **Fix access and indexing blockers.** Start with affected URLs, the exact HTTP or HTML evidence, and a way to verify the repair. Check GSC and Core Web Vitals separately when available.
+2. **Improve the answer on the page.** Compare queries, page intent, claims, sources, authorship, and links to relevant next steps. Use the content review protocol to decide whether a rewrite or new page is justified.
+3. **Improve the path to conversion.** Inspect CTA placement, form or checkout steps, event coverage, and actual orders. Choose a small test with a baseline and guardrails.
+4. **Review the outcome.** Record the decision and review date, rerun the scan, and compare like-for-like GSC, citation, funnel, and revenue periods. Use `product-os loop` to run selected recurring checks.
+
+Google's [guidance for AI features](https://developers.google.com/search/docs/appearance/ai-features) keeps foundational SEO practices relevant. Its [people-first content guidance](https://developers.google.com/search/docs/fundamentals/creating-helpful-content) supports the human content review step. [Bing AI Performance](https://www.bing.com/webmasters/help/ai-performance-9f8e7d6c) reports citation activity, but says that trends alone do not establish why they changed.
+
+## Work with an AI agent
+
+Product OS exposes 12 MCP tools for dataset checks, funnel and search queries, ad and commerce queries, decision logging, project context, and knowledge search. Configure your MCP client:
 
 ```json
 {
@@ -108,100 +116,21 @@ Khai báo vào cấu hình MCP của AI client (Antigravity, Cursor, Claude...):
     "product-os": {
       "command": "product-os",
       "args": ["mcp"],
-      "env": { "PRODUCT_OS_ROOT": "/path/to/project/product-os" }
+      "env": { "PRODUCT_OS_ROOT": "/path/to/my-website/product-os" }
     }
   }
 }
 ```
 
-MCP server cung cấp **11 tools**:
-`product_os_status`, `check_dataset`, `query_funnel`, `query_funnel_summary`, `query_search`, `query_commerce`, `query_ads`, `list_decisions`, `log_decision`, `get_project_profile`, `search_knowledge`.
+The tools are `product_os_status`, `check_dataset`, `query_funnel`, `query_funnel_summary`, `query_search`, `query_commerce`, `query_ads`, `check_ads_action_guard`, `list_decisions`, `log_decision`, `get_project_profile`, and `search_knowledge`.
 
----
+## Project rules and documentation
 
-## Kiến trúc hệ thống
+- Compare business metrics with a target, baseline, benchmark, or comparable period.
+- Keep data source, reporting period, and freshness with every conclusion.
+- Keep credentials outside Git. Use environment variables or the supported local encrypted vault.
+- Record a review date for decisions so the team can check outcomes.
 
-```mermaid
-flowchart TB
-    subgraph EXT["Nguồn dữ liệu & Kênh Execution"]
-        GA4["GA4 Data API"]
-        GSC["GSC API<br/>searchanalytics + urlInspection"]
-        GTM["GTM export JSON"]
-        META["Meta Marketing API / CSV"]
-        BE["Backend/CMS qua MCP<br/>WooCommerce · Haravan · Sapo · Strapi"]
-        PSI["PageSpeed Insights"]
-    end
+Read [Onboarding](ONBOARDING.md) for setup details, [Operating Loop](00_HARNESS_CORE/OPERATING_LOOP.md) for the recurring workflow, [web analytics](packs/web-analytics/README.md) for source adapters, [Meta Ads](packs/meta-ads/README.md) for paid media boundaries, and the [backend adapter contract](packs/backend-mcp/README.md) for commerce data.
 
-    subgraph WS["product-os/ - Embedded Workspace"]
-        CFG["config.yaml + dim_features"]
-        subgraph ING["Adapters (packs/)"]
-            A1["web-analytics<br/>GA4 · GSC · GTM · AI Citations"]
-            A2["meta-ads<br/>Insights API · CSV"]
-            A3["backend-mcp<br/>Orders & Revenue thật"]
-        end
-        DB[("analytics.sqlite<br/>Data Mart + v_ads_blended_roas")]
-        subgraph AG["Agent Surface"]
-            CLI["CLI (probe · intake · loop · verify)"]
-            MCP["MCP Server (11 tools)"]
-            SK[".agents/skills + Klaus PM"]
-        end
-        KNOW["00_HARNESS_CORE<br/>Contracts · SSOT · Fast Routing"]
-        DASH["dashboard.html + reports/"]
-    end
-
-    GA4 & GSC & GTM --> A1
-    META --> A2
-    BE --> A3
-    PSI -->|"check_cwv.py"| DASH
-    A1 & A2 & A3 --> DB
-    CLI --> DB
-    MCP --> DB
-    SK --> KNOW
-    DB --> DASH
-    KNOW --> MCP
-```
-
----
-
-## Nguồn dữ liệu hỗ trợ
-
-| Nguồn | Vai trò | Ghi chú |
-|---|---|---|
-| **GA4** | Hành vi web, funnel events | API hoặc CSV export; mỗi dự án dùng 1 Service Account riêng |
-| **GSC** | Organic search, keywords, index coverage | Domain hoặc URL-prefix property |
-| **Meta Ads** | Chi tiêu quảng cáo, impressions, clicks, Pixel ROAS | Read-only Insights API (`META_ACCESS_TOKEN`) hoặc CSV; đối soát True Blended ROAS qua `v_ads_blended_roas` |
-| **Bing Webmaster Tools** | AI Performance citations, grounding queries | Site đã xác minh; nạp qua CSV |
-| **Microsoft Clarity** | AI Visibility citations & hành vi người dùng | Xác minh domain; kết nối OAuth qua Clarity MCP |
-| **GTM** | Event dictionary SSOT | Export JSON để gợi ý `ga4_event_map.yaml` |
-| **Backend/MCP** | Đơn hàng & doanh thu thực tế | WooCommerce, Haravan, Sapo, Strapi - dùng đối soát GA4 và Meta Ads |
-
----
-
-## Kỷ luật hệ thống
-
-- Mọi số liệu phải có điểm quy chiếu (Target, Baseline, Benchmark) - cấm số liệu trần trụi.
-- Phân tích theo cấu trúc 3 tầng: **What -> So What -> Now What**.
-- `dataset_mode=sample` là dữ liệu giả lập, cấm dùng để ra quyết định kinh doanh.
-- Credentials chỉ lưu **đường dẫn file** hoặc **tên biến môi trường** ngoài repo, tuyệt đối không commit secret.
-- Mọi quyết định sản phẩm đều phải có `review_date` trong `decision_audit_trail` để đối soát kết quả.
-
----
-
-## Tài liệu tham khảo
-
-- [ONBOARDING.md](ONBOARDING.md) - Checklist instantiate và thiết lập dự án mới
-- [CODEBASE_MANIFEST.md](CODEBASE_MANIFEST.md) - Bản đồ cấu trúc toàn bộ repository
-- [00_HARNESS_CORE/FAST_ROUTING_INDEX.md](00_HARNESS_CORE/FAST_ROUTING_INDEX.md) - Bảng định tuyến tra cứu nhanh tới các file SSOT
-- [packs/web-analytics/README.md](packs/web-analytics/README.md) - Chi tiết stack GA4/GSC/GTM
-- [packs/meta-ads/README.md](packs/meta-ads/README.md) - Chi tiết Meta Ads Insights & nguyên tắc an toàn
-- [packs/backend-mcp/README.md](packs/backend-mcp/README.md) - Contract adapter backend qua MCP
-
----
-
-## Yêu cầu
-
-Python `>= 3.10`. Cài đặt toàn bộ dependencies tự động qua `product-os setup` (hoặc `./setup.sh`).
-
----
-
-*Built for teams who want an embedded AI setup & execution operator, not another static dashboard.*
+Requires Python 3.10 or newer. `product-os setup` installs workspace dependencies.
