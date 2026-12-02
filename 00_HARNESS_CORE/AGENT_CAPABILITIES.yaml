@@ -71,8 +71,12 @@ capabilities:
     read_only: false
     requires_approval: false
     external_write: false
+    mutating_flags:
+      - --fix
+      - --install-hook
     verification:
       - Chạy --staged trước commit nếu hook chưa cài
+      - Hai flag --fix và --install-hook phải xin xác nhận trước khi chạy
 
   llm_client:
     purpose: Gọi LLM qua route trong model_routing.yaml (fallback chain + usage log)
@@ -130,6 +134,16 @@ capabilities:
     read_only: true
     requires_approval: false
     external_write: false
+
+  secrets_vault:
+    purpose: Quản lý vault mã hóa credentials cục bộ (set/list/delete key)
+    entrypoint: scripts/lib/secrets_vault.py
+    read_only: false
+    requires_approval: true
+    external_write: false
+    verification:
+      - Không in plaintext secret ra output
+      - Chỉ thao tác trên vault cục bộ đã mã hóa
 
   test_data_pipeline:
     purpose: Regression test data pipeline, không gọi API và không ghi DB thật

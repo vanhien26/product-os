@@ -50,19 +50,27 @@ def parse_date_str(val: str | None) -> date | None:
 
 
 def extract_sqlite_metadata(file_path: Path) -> tuple[date | None, str | None, str]:
-    """Tìm max(date) trên mọi bảng có cột date; fallback sang meta.last_ingest_at."""
+    """Tìm max(date) trên bảng fact_/dim_; fallback sang meta.last_ingest_at."""
     try:
         uri = f"file:{file_path.resolve()}?mode=ro"
         conn = sqlite3.connect(uri, uri=True)
         cursor = conn.cursor()
         tables = [r[0] for r in cursor.execute(
             "SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
-        # Cột thời gian chấp nhận: date, *_date, *_at, day, timestamp
+        # Cột thời gian chấp nhận: date, *_date, *_at, day, timestamp.
+        # Cột kế hoạch/hẹn (review_date, due_date, next_*) không phải kỳ dữ liệu.
         time_col_re = re.compile(r"^(date|day|timestamp|.+_date|.+_at)$")
+        non_period_col_re = re.compile(r"(review|planned|plan_|due|next|expire|deadline)")
+        # Chỉ đo kỳ dữ liệu trên bảng số liệu; bảng vận hành như
+        # decision_audit_trail có review_date tương lai, không phải data_as_of.
+        period_tables = [t for t in tables if t.startswith(("fact_", "dim_"))]
         best: tuple[date, str] | None = None
-        for table in tables:
+        for table in period_tables:
             cols = [c[1] for c in cursor.execute(f"PRAGMA table_info({table})").fetchall()]
-            date_cols = [c for c in cols if time_col_re.match(c)]
+            date_cols = [
+                c for c in cols
+                if time_col_re.match(c) and not non_period_col_re.search(c)
+            ]
             for col in date_cols:
                 try:
                     row = cursor.execute(

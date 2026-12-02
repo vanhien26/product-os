@@ -134,9 +134,9 @@ fi
 
 # 14. Unit tests cho core (probe, intake seed, MCP server)
 if $VPY -m unittest discover -s tests >/dev/null 2>&1; then
-    ok "unittest (tests/test_core.py)"
+    ok "unittest (toàn bộ tests/)"
 else
-    bad "unittest (tests/test_core.py)"
+    bad "unittest (toàn bộ tests/)"
 fi
 
 # 15. Secret leak scanner (chặn rò rỉ plaintext token/private key)

@@ -11,6 +11,9 @@ __pycache__/
 packs/web-analytics/ga4_event_map.yaml
 packs/web-analytics/ga4_event_map.draft.yaml
 
+# Bản backup khi reconfigure config.yaml (không commit)
+config.yaml.bak
+
 # Output sinh tự động từ check_knowledge_freshness.py
 00_HARNESS_CORE/knowledge_freshness.json
 00_HARNESS_CORE/knowledge_freshness.md
@@ -48,3 +51,7 @@ graphify-out/
 
 # Instance data per-project (không commit)
 08_DECISION_LOG/initiatives.json
+
+# MCP config cục bộ (chứa path credentials, không commit)
+.devin/mcp_config.local.json
+.devin/mcp_config.local.json.*

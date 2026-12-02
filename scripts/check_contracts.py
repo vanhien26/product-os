@@ -96,8 +96,7 @@ def check_pending_routes() -> tuple[list, list]:
         scorecard = load_yaml(SCORECARD_PATH)
         result = eval_validate(routing, golden, scorecard)
         for e in result.get("errors", []):
-            if "passed" in e or "score" in e:
-                errors.append(f"eval_gate: {e}")
+            errors.append(f"eval_gate: {e}")
     except ImportError:
         warnings.append("Không import được eval_gate - bỏ qua scorecard check")
 
@@ -160,10 +159,10 @@ def check_capability_coverage() -> tuple[list, list]:
             continue
         if any(f.name.startswith(p) for p in NON_CAPABILITY_PATTERNS):
             continue
-        # có được CLI hoặc routing index nhắc tới không?
+        # Có được CLI dispatch nhắc tới không?
         if rel in dispatch_scripts(dispatch_block if CLI_PATH.is_file() else ""):
             continue
-        warnings.append(f"Script chưa có capability entry: {rel}")
+        errors.append(f"Script chưa có capability entry: {rel}")
 
     return errors, warnings
 
@@ -249,10 +248,13 @@ def _is_gitignored(path: str) -> bool:
     import subprocess
     candidates = [path, Path(path).name]
     try:
-        r = subprocess.run(["git", "check-ignore", "-q"] + candidates,
-                           cwd=ROOT, capture_output=True)
-        if r.returncode == 0:
-            return True
+        # check-ignore trả 0 nếu MỘT path bất kỳ bị ignore; kiểm từng
+        # candidate để tránh bỏ sót link hỏng vì basename trùng pattern.
+        for candidate in candidates:
+            r = subprocess.run(["git", "check-ignore", "-q", candidate],
+                               cwd=ROOT, capture_output=True)
+            if r.returncode == 0:
+                return True
     except OSError:
         pass
     gi = ROOT / ".gitignore"

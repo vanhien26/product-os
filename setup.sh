@@ -70,11 +70,12 @@ echo "[*] Kiểm tra entrypoint product-os..."
 .venv/bin/product-os context >/dev/null 2>&1 && echo "  [OK] product-os context" || { echo "[!] product-os context lỗi"; exit 1; }
 
 echo "[*] Chạy agent preflight..."
-$VPY scripts/agent_check.py --report | head -20
+$VPY scripts/agent_check.py --report
 
 echo "========================================================================"
-echo " PRODUCT OS TEMPLATE SẴN SÀNG."
+echo " PRODUCT OS TEMPLATE ĐÃ CÀI ĐẶT XONG."
 echo "========================================================================"
+echo "Lưu ý: preflight báo NOT READY là đúng với template (config còn token, dataset empty)."
 echo "Bước tiếp theo:"
 echo "  1. Điền config.yaml (Project Manifest) hoặc chạy: .venv/bin/product-os intake"
 echo "  2. Tạo domain pack trong packs/ (xem _template_pack/README.md)"

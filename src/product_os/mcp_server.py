@@ -7,10 +7,13 @@ Chạy: product-os mcp   (workspace resolve như CLI: --root/PID env/./product-o
 
 Tools:
   product_os_status      - project profile + dataset health tổng quan
+  check_dataset          - dataset_mode, độ mới, số dòng từng bảng
   query_funnel           - funnel metrics theo feature hoặc toàn bộ
+  query_funnel_summary   - tổng hợp visits -> engagements -> conversions + CVR
   query_search           - top keywords GSC
   query_commerce         - doanh thu backend theo source
-  check_dataset          - dataset_mode, độ mới, số dòng từng bảng
+  query_ads              - chi tiêu Meta Ads + đối soát True Blended ROAS
+  check_ads_action_guard - chốt chặn trước hành động Meta Ads qua MCP
   list_decisions         - decision audit trail
   log_decision           - ghi quyết định mới vào decision_audit_trail
   get_project_profile    - config non-secret (project, funnel, sources)
@@ -346,7 +349,7 @@ def get_project_profile() -> dict:
     cfg = _cfg()
     ds = cfg.get("data_sources") or {}
     src = {}
-    for name in ("ga4", "gsc", "gtm", "bing_webmaster", "clarity", "meta_ads", "mcp"):
+    for name in ("ga4", "gsc", "gtm", "bing_webmaster", "clarity", "meta_ads", "google_ads", "mcp"):
         c = ds.get(name) or {}
         src[name] = {"enabled": c.get("enabled"),
                      "detail": {k: v for k, v in c.items()

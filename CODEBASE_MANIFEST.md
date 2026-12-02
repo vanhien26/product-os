@@ -17,7 +17,7 @@
 
 | Lớp | Phạm vi | Ai sửa |
 |---|---|---|
-| **Kernel** (bất biến giữa các dự án) | `00_HARNESS_CORE/`, `02_FRAMEWORKS/`, `03_SKILLS/`, `06_PRD_SPECS/`, `07_ANALYTICS/` (schema + scripts lõi), `08_DECISION_LOG/`, `scripts/` lõi, `.agents/` | Template maintainer; thay đổi phải giữ generic, không hardcode domain |
+| **Kernel** (bất biến giữa các dự án) | `00_HARNESS_CORE/`, `02_FRAMEWORKS/`, `03_SKILLS/`, `06_PRD_SPECS/`, `07_ANALYTICS/` (schema + scripts lõi), `08_DECISION_LOG/`, `scripts/` lõi, `src/product_os/`, `.agents/` | Template maintainer; thay đổi phải giữ generic, không hardcode domain |
 | **Project Manifest** (per-instance) | `config.yaml` | Mỗi dự án tự điền khi instantiate |
 | **Domain Pack** (per-domain) | `packs/<domain>/`, `05_DOMAINS/` | Tạo từ `_template_pack/` khi domain đủ lớn |
 
@@ -55,10 +55,11 @@ product_os/
 ├── 05_DOMAINS/               # DOMAIN SLOT - tài liệu theo mảng sản phẩm (README hướng dẫn)
 ├── 06_PRD_SPECS/             # KERNEL - PRD_MASTER_TEMPLATE.md + sample
 ├── 07_ANALYTICS/             # KERNEL - Data Mart
-│   ├── schema.sql            # Schema chuẩn: dim_features, fact_funnel_daily,
-│   │                         #   dim_search_demand, meta, v_funnel_performance
+│   ├── schema.sql            # Schema chuẩn: dim_*, fact_* (funnel/search/AI citation/
+│   │                         #   commerce/index/ads) + meta + decision_audit_trail
 │   ├── init_db.py            # Init schema; --sample để nạp dữ liệu demo (dataset_mode=sample)
 │   ├── data_dictionary.md    # Từ điển dữ liệu
+│   ├── eval/                 # Golden set, scorecard và contract eval tasks
 │   └── data/analytics.sqlite # [GITIGNORED] artifact, không commit
 ├── 08_DECISION_LOG/          # KERNEL - decision_log.md + incubator_backlog.md
 │
@@ -76,8 +77,16 @@ product_os/
 │   ├── test_data_pipeline.py # Regression test adapter/CTR/direction, không gọi API
 │   ├── agent_check.py        # Preflight 11 cổng trước khi phân tích hoặc gọi LLM
 │   ├── eval_routes.py        # Kiểm tra golden set + scorecard trước khi promote route LLM
-│   ├── verify.sh             # Smoke test toàn bộ kernel (20 checks, non-destructive)
+│   ├── check_contracts.py    # Kiểm tra capability, approval, eval set, routing index
+│   ├── verify.sh             # Smoke test toàn bộ kernel (21 checks, non-destructive)
 │   └── lib/ab_test_evaluator.py     # Z-test 2 tỷ lệ, zero-dependency
+│
+├── src/product_os/           # KERNEL - Python package (CLI + MCP + preflight)
+│   ├── cli.py                # 24 CLI command, dispatch + workspace resolve
+│   ├── mcp_server.py         # 16 MCP tool (stdio)
+│   ├── preflight.py          # 11 cổng quyết định analysis_allowed / llm_allowed
+│   ├── eval_gate.py          # Golden set + scorecard validation dùng chung
+│   └── workspace.py          # Workspace discovery + session context
 │
 ├── _template_pack/           # DOMAIN PACK MẪU - copy thành packs/<domain>/
 │   ├── README.md             # Cấu trúc & quy tắc pack
@@ -122,5 +131,5 @@ product_os/
 | Tri thức không stale/mâu thuẫn | `check_knowledge_freshness.py` + `check_knowledge_conflicts.py` |
 | Từ vựng & dấu gạch chuẩn | `scripts/guard_vocabulary.py --staged` |
 | Agent không vượt quyền | `AGENT_SAFETY_CONTRACT.yaml` + `AGENT_CAPABILITIES.yaml` |
-| Kernel không regression | `./scripts/verify.sh` - smoke test 20 checks sau mỗi thay đổi |
+| Kernel không regression | `./scripts/verify.sh` - smoke test 21 checks sau mỗi thay đổi |
 | Agent không phân tích khi cổng đỏ | `product-os agent-check` + `agent_preflight` qua MCP |

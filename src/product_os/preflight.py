@@ -175,16 +175,23 @@ def _check_dataset(info: dict[str, Any]) -> dict[str, Any]:
             details={"dataset_mode": mode},
         )
     last = _parse_dt(info.get("last_ingest_at"))
-    if last:
-        age = (datetime.now(timezone.utc) - last).days
-        if age > 7:
-            return _gate(
-                "dataset",
-                WARN,
-                f"Dữ liệu thật nhưng lần ingest gần nhất cách đây {age} ngày",
-                "Chạy product-os ingest trước khi kết luận",
-                details={"dataset_mode": mode, "age_days": age, "last_ingest_at": info.get("last_ingest_at")},
-            )
+    if not last:
+        return _gate(
+            "dataset",
+            WARN,
+            "Dataset real nhưng thiếu mốc last_ingest_at",
+            "Chạy product-os ingest lại để ghi mốc thời gian",
+            details={"dataset_mode": mode, "last_ingest_at": None},
+        )
+    age = (datetime.now(timezone.utc) - last).days
+    if age > 7:
+        return _gate(
+            "dataset",
+            WARN,
+            f"Dữ liệu thật nhưng lần ingest gần nhất cách đây {age} ngày",
+            "Chạy product-os ingest trước khi kết luận",
+            details={"dataset_mode": mode, "age_days": age, "last_ingest_at": info.get("last_ingest_at")},
+        )
     return _gate(
         "dataset",
         PASS,
@@ -276,15 +283,26 @@ def _check_freshness(ws: Path) -> dict[str, Any]:
             "Chưa có báo cáo knowledge freshness",
             "Chạy product-os knowledge-check",
         )
-    summary = payload.get("summary") or {}
-    stale = int(summary.get("stale_count", 0) or 0)
-    unknown = int(summary.get("unknown_count", 0) or 0)
-    missing = int(summary.get("missing_count", 0) or 0)
-    future = int(summary.get("future_count", 0) or 0)
-    empty = int(summary.get("empty_dataset_count", 0) or 0)
+    sources = payload.get("sources") or []
+    if sources:
+        # Nguồn chi tiết là chuẩn; summary có thể lệch nếu file bị sửa tay.
+        statuses = [str(s.get("status")) for s in sources]
+        stale = statuses.count("stale")
+        unknown = statuses.count("unknown")
+        missing = statuses.count("missing_file")
+        future = statuses.count("future_date_anomaly")
+        empty = statuses.count("empty_dataset")
+    else:
+        # Báo cáo cũ chỉ có summary: vẫn phải chặn nếu summary báo stale.
+        summary = payload.get("summary") or {}
+        stale = int(summary.get("stale_count", 0) or 0)
+        unknown = int(summary.get("unknown_count", 0) or 0)
+        missing = int(summary.get("missing_count", 0) or 0)
+        future = int(summary.get("future_count", 0) or 0)
+        empty = int(summary.get("empty_dataset_count", 0) or 0)
     blocked = sorted(
         str(s.get("id"))
-        for s in (payload.get("sources") or [])
+        for s in sources
         if s.get("status") in ("stale", "unknown", "missing_file", "future_date_anomaly")
     )
     details = {
@@ -397,7 +415,7 @@ def _check_safety(ws: Path) -> dict[str, Any]:
             blocks_analysis=True,
             details={"violations": violations},
         )
-    return _gate("safety", PASS, "Safety contract và capability approval nhất quán")
+    return _gate("safety", PASS, "Safety contract và external-write approval nhất quán")
 
 
 def _check_evidence(ws: Path) -> dict[str, Any]:
@@ -463,8 +481,9 @@ def _check_docs(ws: Path) -> dict[str, Any]:
     index = index_path.read_text(encoding="utf-8")
     tools = _mcp_tool_names(ws / "src" / "product_os" / "mcp_server.py")
     commands = _cli_commands(ws / "src" / "product_os" / "cli.py")
-    missing_tools = [name for name in tools if name not in index]
-    missing_commands = [name for name in commands if name not in index]
+    # Khớp chính xác trong backtick để tránh "init" khớp nhầm "init_db".
+    missing_tools = [name for name in tools if f"`{name}`" not in index]
+    missing_commands = [name for name in commands if f"`product-os {name}`" not in index]
     readme = ws / "README.md"
     readme_count: int | None = None
     if readme.is_file():

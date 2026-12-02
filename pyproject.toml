@@ -12,6 +12,7 @@ license = { text = "Proprietary" }
 authors = [{ name = "Van Hien" }]
 dependencies = [
     "pyyaml>=6.0",
+    "cryptography>=42",
     "google-analytics-data>=0.18",
     "google-api-python-client>=2.100",
     "google-auth>=2.30",

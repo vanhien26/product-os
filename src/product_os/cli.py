@@ -112,6 +112,8 @@ INGEST_SCRIPTS = {
     "ai-citations-csv": "packs/web-analytics/ingest_ai_citations_csv.py",
     "meta-ads": "packs/meta-ads/ingest_meta_ads_api.py",
     "meta-ads-csv": "packs/meta-ads/ingest_meta_ads_csv.py",
+    "google-ads": "packs/google-ads/ingest_google_ads_api.py",
+    "google-ads-csv": "packs/google-ads/ingest_google_ads_csv.py",
     "commerce-csv": "packs/backend-mcp/ingest_commerce_csv.py",
 }
 
@@ -128,7 +130,7 @@ def cmd_ingest(root: str, rest: list) -> int:
     if not script:
         print(f"[!] Nguồn '{source}' không hợp lệ. Chọn: {', '.join(INGEST_SCRIPTS)}")
         return 1
-    if source in ("ga4-csv", "gsc-csv", "ai-citations-csv", "meta-ads-csv", "commerce-csv") and not args:
+    if source in ("ga4-csv", "gsc-csv", "ai-citations-csv", "meta-ads-csv", "google-ads-csv", "commerce-csv") and not args:
         print(f"[!] Cần truyền đường dẫn file CSV: product-os ingest {source} <file.csv>")
         return 1
     return run_script(ws, script, args)

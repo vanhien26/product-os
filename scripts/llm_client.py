@@ -37,6 +37,8 @@ except ImportError:
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ROUTING_PATH = REPO_ROOT / "00_HARNESS_CORE" / "model_routing.yaml"
+SCORECARD_PATH = REPO_ROOT / "07_ANALYTICS" / "eval" / "scorecard.yaml"
+GOLDEN_PATH = REPO_ROOT / "07_ANALYTICS" / "eval" / "golden_tasks.yaml"
 
 
 def load_routing():
@@ -49,18 +51,39 @@ def route_eval_status(routing, activity):
     return str(route.get("eval_status", "pending"))
 
 
+def scorecard_passes(scorecard, activity, golden=None):
+    """True nếu scorecard có điểm >= threshold và đủ số task đã chấm."""
+    if not scorecard:
+        return False
+    entry = (scorecard.get("routes") or {}).get(activity) or {}
+    score = entry.get("score")
+    tasks = int(entry.get("tasks") or 0)
+    default_threshold = ((golden or {}).get("scoring") or {}).get("threshold")
+    threshold_raw = scorecard.get("threshold") or default_threshold
+    threshold = float(threshold_raw) if threshold_raw is not None else 0.8
+    minimum_tasks = int(scorecard.get("minimum_tasks") or 2)
+    if score is None or tasks < minimum_tasks:
+        return False
+    return float(score) >= threshold
+
+
 def print_route_table(routing):
-    print(f"{'activity':24} {'eval_status':12} primary model")
+    print(f"{'activity':24} {'eval_status':12} provider/model chain")
+    errors = 0
     for activity, cfg in sorted(routing["routes"].items()):
-        primary = cfg.get("primary") or {}
-        model = "?"
-        provider = routing.get("providers", {}).get(primary.get("provider"), {})
-        model = (provider.get("models") or {}).get(primary.get("model_key"), "?")
-        print(f"{activity:24} {str(cfg.get('eval_status', 'pending')):12} {primary.get('provider', '?')}/{model}")
+        try:
+            chain = " -> ".join(
+                f"{cand['provider']}/{cand['model']}" for cand in resolve_route(routing, activity)
+            )
+        except Exception as exc:  # noqa: BLE001 - bảng check cần báo mọi lỗi cấu hình
+            chain = f"INVALID: {exc}"
+            errors += 1
+        print(f"{activity:24} {str(cfg.get('eval_status', 'pending')):12} {chain}")
+    return errors
 
 
 def resolve_route(routing, activity):
-    """Trả về list candidate [{provider_cfg, model_id}] theo thứ tự fallback."""
+    """Trả về list candidate [{provider, cfg, model}] theo thứ tự fallback."""
     route = routing["routes"].get(activity)
     if not route:
         sys.exit(f"[!] Activity '{activity}' chưa có trong model_routing.yaml")
@@ -179,20 +202,27 @@ def main():
 
     routing = load_routing()
     if args.check:
-        print_route_table(routing)
-        return
+        return 1 if print_route_table(routing) else 0
     if not args.activity:
         sys.exit("[!] Cần --activity hoặc dùng --check để xem danh sách route")
     if args.activity not in routing.get("routes", {}):
         sys.exit(f"[!] Activity '{args.activity}' chưa có trong model_routing.yaml")
 
     status = route_eval_status(routing, args.activity)
-    if status != "passed" and not args.allow_unevaluated:
+    if status == "passed":
+        # passed phải kèm bằng chứng scorecard, kể cả khi có --allow-unevaluated.
+        scorecard = yaml.safe_load(SCORECARD_PATH.read_text(encoding="utf-8")) if SCORECARD_PATH.is_file() else {}
+        golden = yaml.safe_load(GOLDEN_PATH.read_text(encoding="utf-8")) if GOLDEN_PATH.is_file() else {}
+        if not scorecard_passes(scorecard, args.activity, golden):
+            print(f"[!] Route '{args.activity}' đặt eval_status=passed nhưng scorecard thiếu điểm đạt ngưỡng.", file=sys.stderr)
+            print("    Cập nhật 07_ANALYTICS/eval/scorecard.yaml hoặc trả eval_status về pending.", file=sys.stderr)
+            sys.exit(2)
+    elif not args.allow_unevaluated:
         print(f"[!] Route '{args.activity}' có eval_status={status}; chưa được dùng cho deliverable.", file=sys.stderr)
         print("    Chạy provider duel, cập nhật eval_status=passed trong 00_HARNESS_CORE/model_routing.yaml.", file=sys.stderr)
         print("    Chỉ thử nghiệm: thêm --allow-unevaluated.", file=sys.stderr)
         sys.exit(2)
-    if status != "passed":
+    else:
         print(f"[!] CẢNH BÁO: route '{args.activity}' chưa qua eval, đang override để thử nghiệm.", file=sys.stderr)
 
     prompt = args.prompt or (Path(args.file).read_text(encoding="utf-8") if args.file else None)
@@ -214,7 +244,8 @@ def main():
     print(f"# route={args.activity} provider={provider} model={model} "
           f"tokens={usage.get('total_tokens', '?')} latency={latency:.1f}s", file=sys.stderr)
     print(text)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

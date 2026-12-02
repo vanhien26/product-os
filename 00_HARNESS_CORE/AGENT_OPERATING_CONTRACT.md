@@ -26,8 +26,8 @@ Codebase này là Product OS Template: nguồn tri thức, công cụ phân tíc
 - Nếu có mâu thuẫn giữa các SSOT, phải dừng kết luận chắc chắn và nêu rõ điểm lệch.
 - Không coi exit code thành công là bằng chứng pipeline đã cập nhật đúng.
 - Không suy ra tên người, team, owner hoặc sản phẩm từ context ngoài repo; chỉ dùng metadata trong repo hoặc xác nhận trực tiếp của người dùng.
-- Không gọi `scripts/llm_client.py` khi `llm_allowed=false` hoặc route có `eval_status` khác `passed`.
-- Không dùng nguồn có trạng thái `stale`, `unknown` hoặc `empty_dataset` trong `knowledge_freshness.json` để kết luận kỳ hiện tại.
+- Không gọi `scripts/llm_client.py` khi `llm_allowed=false`; route phải có `eval_status=passed` và scorecard đạt ngưỡng tối thiểu.
+- Không dùng nguồn có trạng thái `stale`, `unknown`, `missing_file`, `future_date_anomaly` hoặc `empty_dataset` trong `knowledge_freshness.json` để kết luận kỳ hiện tại.
 
 ## Hợp đồng đầu ra
 

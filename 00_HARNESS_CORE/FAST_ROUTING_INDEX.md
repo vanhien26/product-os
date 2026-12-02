@@ -7,6 +7,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | Chủ đề / Ý định tra cứu | File SSOT đích | Mục đích & Cách xử lý |
 |---|---|---|
 | **Instantiate dự án mới (intake)** | `ONBOARDING.md` + `scripts/init_project.py` | Checklist 6 bước; script hỏi đủ thông tin project + credentials. |
+| **Yêu cầu tích hợp nguồn/MCP mới** | `ONBOARDING.md` mục BƯỚC 7 | Flow 6 bước: loại tích hợp -> pack -> credentials -> wire checklist 9 điểm -> verify -> guardrails. |
 | **Tổng quan toàn bộ hệ thống** | `CODEBASE_MANIFEST.md` | Điểm bắt đầu để nắm toàn cảnh dự án. |
 | **Cấu hình dự án, nguồn data, domain pack** | `config.yaml` | Project Manifest - file duy nhất cần điền khi instantiate. |
 | **Quy tắc tư duy, Viết tài liệu** | `00_HARNESS_CORE/THINKING_PROTOCOL.md` | Cấu trúc What -> So What -> Now What. |
@@ -38,6 +39,9 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **AI citation từ Bing và Clarity** | `packs/web-analytics/ai_citations.md` | Điều kiện kết nối, ý nghĩa từng nguồn và CSV contract. |
 | **Meta Ads (Insights & Guardrails)** | `packs/meta-ads/README.md` | Nạp Meta Marketing API / CSV -> `fact_ads_daily` + đối soát `v_ads_blended_roas`. |
 | **Audit Meta Ads & Blended ROAS** | `.agents/skills/meta-ads-audit/SKILL.md` | Quy trình 4 bước audit ROAS thật, Learning Phase, Creative Fatigue + `packs/meta-ads/benchmarks.yaml`. |
+| **Google Ads (MCP + Ingest + Guardrails)** | `packs/google-ads/README.md` | google-ads-mcp (GAQL query, propose-and-confirm) + ingest API/CSV -> `fact_ads_daily` source=`google_ads`, đối soát True Blended ROAS. |
+| **Nạp Google Ads (API)** | `packs/google-ads/ingest_google_ads_api.py` | GAQL `FROM ad_group` qua REST searchStream + ADC -> `fact_ads_daily`. Env: GOOGLE_ADS_CUSTOMER_ID, GOOGLE_ADS_LOGIN_CUSTOMER_ID. CLI: `product-os ingest google-ads --days 30`. |
+| **Nạp Google Ads (CSV)** | `packs/google-ads/ingest_google_ads_csv.py` | CSV export Google Ads UI -> `fact_ads_daily`. CLI: `product-os ingest google-ads-csv <file.csv>`. |
 | **Nạp doanh thu Backend (CSV)** | `packs/backend-mcp/ingest_commerce_csv.py` | CSV đơn hàng -> `fact_commerce_daily` để đối soát GA4 và Meta Ads. |
 
 ## Định tuyến dữ liệu & công cụ (Data & Tool Routing)
@@ -69,7 +73,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Nạp AI citation CSV** | `packs/web-analytics/ingest_ai_citations_csv.py` | CSV chuẩn hóa Bing/Clarity -> fact_ai_citations, giữ riêng source và report view. |
 | **Kiểm tra eval route LLM** | `scripts/eval_routes.py` | Đối chiếu golden set 14 task và scorecard; chặn `eval_status=passed` khi chưa có điểm thực tế. |
 | **Kiểm tra agent contracts** | `scripts/check_contracts.py` | 5 nhóm: pending routes, capability coverage, approval rights, contract eval set (16 task), routing index paths. |
-| **Verify toàn bộ kernel (smoke test)** | `./scripts/verify.sh` | 20 checks non-destructive; chạy sau mọi thay đổi scripts/schema. |
+| **Verify toàn bộ kernel (smoke test)** | `./scripts/verify.sh` | 21 checks non-destructive; chạy sau mọi thay đổi scripts/schema. |
 | **CI gate trên push/PR** | `.github/workflows/verify.yml` | Bootstrap, verify, preflight report và test contract trước khi merge. |
 | **Dashboard trực quan (static HTML)** | `scripts/build_dashboard.py` | Sinh `dashboard.html` self-contained: funnel, search, commerce, knowledge, decisions, RICE, event map, pipeline. Chạy lại sau mỗi ingest. |
 | **Preflight trước khi phân tích** | `product-os agent-check` / `scripts/agent_check.py` | Chạy 11 cổng: context, dataset, MCP, CLI, eval routing, freshness, capability, safety, evidence, docs, skills. `analysis_allowed=false` thì dừng, không kết luận số liệu. |

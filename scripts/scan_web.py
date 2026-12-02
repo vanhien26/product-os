@@ -615,6 +615,9 @@ def scan(start_url, max_pages=30, fetcher=fetch):
 def diff_scans(prev, curr):
     if not isinstance(prev, dict) or not isinstance(curr, dict):
         return None
+    prev_url = prev.get("website_url")
+    if not prev_url or prev_url != curr.get("website_url"):
+        return None
     prev_keys = {(i.get("code"), i.get("url")): i for i in prev.get("issues", [])}
     curr_keys = {(i.get("code"), i.get("url")): i for i in curr.get("issues", [])}
     new_issues = [curr_keys[k] for k in curr_keys if k not in prev_keys]

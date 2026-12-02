@@ -22,9 +22,10 @@ kho tri thức Markdown có cấu trúc + Data Mart SQLite cục bộ + AI Produ
 - `06_PRD_SPECS/` - PRD master template 7 phần.
 - `07_ANALYTICS/` - SQLite Data Mart (schema.sql, init_db.py, data_dictionary.md).
 - `08_DECISION_LOG/` - decision log + incubator backlog.
-- `scripts/` - CLI tools: agent_check (preflight), query_analytics, prioritize_initiatives (RICE),
-  track_decisions (closed-loop), validate_evidence, check_knowledge_freshness,
-  check_knowledge_conflicts, guard_vocabulary, llm_client (eval gate), lib/ab_test_evaluator.
+- `scripts/` - CLI tools: agent_check (preflight), eval_routes (eval gate), check_contracts (contract integrity),
+  query_analytics, prioritize_initiatives (RICE), track_decisions (closed-loop), validate_evidence,
+  check_knowledge_freshness, check_knowledge_conflicts, guard_vocabulary, llm_client (eval gate),
+  lib/ab_test_evaluator.
 - `packs/` + `_template_pack/` - domain pack: glossary, funnel, data adapter riêng.
 - `.agents/` - rules và skills của Klaus (AI PM).
 
@@ -34,5 +35,5 @@ kho tri thức Markdown có cấu trúc + Data Mart SQLite cục bộ + AI Produ
 - Mọi phân tích theo format What -> So What -> Now What.
 - Dữ liệu `dataset_mode=sample` cấm dùng kết luận kinh doanh.
 - `analysis_allowed=false` hoặc `llm_allowed=false` trong preflight: dừng đúng cổng, chỉ báo `next_actions`.
-- Route LLM có `eval_status` khác `passed` không được dùng cho deliverable.
+- Route LLM phải có `eval_status=passed` và scorecard đạt ngưỡng mới được dùng cho deliverable.
 - Python runtime: `./.venv/bin/python` (setup.sh tạo venv Python >= 3.10 và cài package editable + mcp).

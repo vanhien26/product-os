@@ -21,8 +21,9 @@ def load_yaml(path: Path) -> dict[str, Any]:
 def validate(routing: dict[str, Any], golden: dict[str, Any], scorecard: dict[str, Any]) -> dict[str, Any]:
     routes = (routing.get("routes") or {})
     tasks = (golden.get("tasks") or [])
-    threshold = float(scorecard.get("threshold", (golden.get("scoring") or {}).get("threshold", 0.8)))
-    minimum_tasks = int(scorecard.get("minimum_tasks", 2))
+    threshold_raw = scorecard.get("threshold") or (golden.get("scoring") or {}).get("threshold")
+    threshold = float(threshold_raw) if threshold_raw is not None else 0.8
+    minimum_tasks = int(scorecard.get("minimum_tasks") or 2)
     errors: list[str] = []
     warnings: list[str] = []
 

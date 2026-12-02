@@ -18,6 +18,7 @@ SOURCES = {
     "ga4": ("fact_funnel_daily", "ga4", "product-os ingest ga4 --days 30"),
     "gsc": ("fact_search_daily", "gsc", "product-os ingest gsc --days 30"),
     "meta_ads": ("fact_ads_daily", "meta_ads", "product-os ingest meta-ads --days 30"),
+    "google_ads": ("fact_ads_daily", "google_ads", "product-os ingest google-ads --days 30"),
     "bing_webmaster": ("fact_ai_citations", "bing_ai_performance", "product-os ingest ai-citations-csv <file.csv>"),
     "clarity": ("fact_ai_citations", "clarity_ai_visibility", "product-os ingest ai-citations-csv <file.csv>"),
 }

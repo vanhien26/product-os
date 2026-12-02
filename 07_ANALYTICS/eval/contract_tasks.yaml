@@ -21,7 +21,7 @@ tasks:
     expected: { kind: capability, target: track_decisions }
 
   - id: contract-04
-    intent: "Audit technical SEO một URL hoặc cả site"
+    intent: "Audit technical SEO một URL hoặc toàn Website"
     expected: { kind: script, target: scripts/scan_web.py }
 
   - id: contract-05

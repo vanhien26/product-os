@@ -11,6 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+import check_knowledge_freshness as freshness  # noqa: E402
 import llm_client  # noqa: E402
 from product_os import preflight  # noqa: E402
 
@@ -76,6 +77,14 @@ class TestDatasetGate(unittest.TestCase):
             gate = preflight._check_dataset(preflight._dataset_info(ws))
             self.assertEqual(gate["status"], preflight.WARN)
             self.assertFalse(gate["blocks_analysis"])
+
+    def test_real_dataset_without_last_ingest_warns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            make_db(ws, "real")
+            gate = preflight._check_dataset(preflight._dataset_info(ws))
+            self.assertEqual(gate["status"], preflight.WARN)
+            self.assertIn("last_ingest_at", gate["message"])
 
 
 class TestCapabilityAndSafetyGates(unittest.TestCase):
@@ -204,7 +213,16 @@ class TestDocsGate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
             self._write_code(ws)
-            write(ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md", "tool_a\ncmd_a\n")
+            write(ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md", "`tool_a`\n`product-os cmd_a`\n")
+            gate = preflight._check_docs(ws)
+            self.assertEqual(gate["status"], preflight.FAIL)
+            self.assertEqual(gate["details"]["missing_tools"], ["tool_b"])
+
+    def test_substring_mention_does_not_cover_tool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            self._write_code(ws)
+            write(ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md", "`tool_a` `tool_b_extra` `product-os cmd_a`\n")
             gate = preflight._check_docs(ws)
             self.assertEqual(gate["status"], preflight.FAIL)
             self.assertEqual(gate["details"]["missing_tools"], ["tool_b"])
@@ -213,7 +231,7 @@ class TestDocsGate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
             self._write_code(ws)
-            write(ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md", "tool_a tool_b cmd_a\n")
+            write(ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md", "`tool_a` `tool_b` `product-os cmd_a`\n")
             write(ws / "README.md", "Product OS exposes 2 MCP tools.\n")
             gate = preflight._check_docs(ws)
             self.assertEqual(gate["status"], preflight.PASS)
@@ -222,7 +240,7 @@ class TestDocsGate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
             self._write_code(ws)
-            write(ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md", "tool_a tool_b cmd_a\n")
+            write(ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md", "`tool_a` `tool_b` `product-os cmd_a`\n")
             write(ws / "README.md", "Product OS exposes 1 MCP tools.\n")
             gate = preflight._check_docs(ws)
             self.assertEqual(gate["status"], preflight.WARN)
@@ -234,7 +252,16 @@ class TestFreshnessGate(unittest.TestCase):
             ws = Path(tmp)
             write(
                 ws / "00_HARNESS_CORE" / "knowledge_freshness.json",
-                json.dumps({"summary": {"unknown_count": 3}, "sources": []}),
+                json.dumps(
+                    {
+                        "summary": {"unknown_count": 3},
+                        "sources": [
+                            {"id": "a", "status": "unknown"},
+                            {"id": "b", "status": "unknown"},
+                            {"id": "c", "status": "unknown"},
+                        ],
+                    }
+                ),
             )
             gate = preflight._check_freshness(ws)
             self.assertEqual(gate["status"], preflight.WARN)
@@ -249,6 +276,57 @@ class TestFreshnessGate(unittest.TestCase):
             gate = preflight._check_freshness(ws)
             self.assertEqual(gate["status"], preflight.PASS)
 
+    def test_legacy_summary_only_report_still_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            write(
+                ws / "00_HARNESS_CORE" / "knowledge_freshness.json",
+                json.dumps({"summary": {"stale_count": 2}, "sources": []}),
+            )
+            gate = preflight._check_freshness(ws)
+            self.assertEqual(gate["status"], preflight.WARN)
+            self.assertEqual(gate["details"]["stale"], 2)
+
+    def test_counts_come_from_sources_not_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            write(
+                ws / "00_HARNESS_CORE" / "knowledge_freshness.json",
+                json.dumps(
+                    {
+                        "summary": {"stale_count": 0, "unknown_count": 0},
+                        "sources": [
+                            {"id": "a", "status": "stale"},
+                            {"id": "b", "status": "missing_file"},
+                            {"id": "c", "status": "future_date_anomaly"},
+                        ],
+                    }
+                ),
+            )
+            gate = preflight._check_freshness(ws)
+            self.assertEqual(gate["status"], preflight.WARN)
+            self.assertEqual(gate["details"]["stale"], 1)
+            self.assertEqual(gate["details"]["missing"], 1)
+            self.assertEqual(gate["details"]["future"], 1)
+            self.assertEqual(gate["details"]["blocked_sources"], ["a", "b", "c"])
+
+
+class TestFreshnessExtractor(unittest.TestCase):
+    def test_sqlite_uses_fact_dates_not_decision_review_date(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "analytics.sqlite"
+            conn = sqlite3.connect(str(db))
+            conn.execute("CREATE TABLE fact_funnel_daily (date TEXT)")
+            conn.execute("INSERT INTO fact_funnel_daily VALUES ('2026-11-20')")
+            conn.execute("CREATE TABLE decision_audit_trail (review_date TEXT)")
+            conn.execute("INSERT INTO decision_audit_trail VALUES ('2027-06-01')")
+            conn.commit()
+            conn.close()
+
+            data_as_of, _, method = freshness.extract_sqlite_metadata(db)
+            self.assertEqual(data_as_of.isoformat(), "2026-11-20")
+            self.assertEqual(method, "sqlite:fact_funnel_daily.date")
+
 
 class TestLlmEvalGate(unittest.TestCase):
     def test_pending_route_is_not_usable(self):
@@ -262,6 +340,34 @@ class TestLlmEvalGate(unittest.TestCase):
     def test_passed_route_is_usable(self):
         routing = {"routes": {"summarize": {"eval_status": "passed"}}}
         self.assertEqual(llm_client.route_eval_status(routing, "summarize"), "passed")
+
+    def test_scorecard_requires_threshold_and_min_tasks(self):
+        scorecard = {
+            "threshold": 0.8,
+            "minimum_tasks": 2,
+            "routes": {"summarize": {"score": 0.9, "tasks": 2}},
+        }
+        self.assertTrue(llm_client.scorecard_passes(scorecard, "summarize"))
+
+    def test_scorecard_rejects_missing_score(self):
+        scorecard = {"threshold": 0.8, "minimum_tasks": 2, "routes": {"summarize": {"score": None, "tasks": 2}}}
+        self.assertFalse(llm_client.scorecard_passes(scorecard, "summarize"))
+
+    def test_scorecard_rejects_low_score_or_few_tasks(self):
+        low = {"threshold": 0.8, "minimum_tasks": 2, "routes": {"summarize": {"score": 0.7, "tasks": 2}}}
+        few = {"threshold": 0.8, "minimum_tasks": 2, "routes": {"summarize": {"score": 0.9, "tasks": 1}}}
+        self.assertFalse(llm_client.scorecard_passes(low, "summarize"))
+        self.assertFalse(llm_client.scorecard_passes(few, "summarize"))
+
+    def test_scorecard_falls_back_to_golden_threshold(self):
+        scorecard = {"minimum_tasks": 2, "routes": {"summarize": {"score": 0.85, "tasks": 2}}}
+        golden = {"scoring": {"threshold": 0.9}}
+        self.assertFalse(llm_client.scorecard_passes(scorecard, "summarize", golden))
+
+    def test_scorecard_null_threshold_falls_back_to_golden(self):
+        scorecard = {"threshold": None, "minimum_tasks": 2, "routes": {"summarize": {"score": 0.85, "tasks": 2}}}
+        golden = {"scoring": {"threshold": 0.9}}
+        self.assertFalse(llm_client.scorecard_passes(scorecard, "summarize", golden))
 
 
 class TestPreflightShape(unittest.TestCase):

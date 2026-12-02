@@ -29,7 +29,7 @@ def ensure_not_sample(conn: sqlite3.Connection) -> bool:
 
 def mark_source_real(conn: sqlite3.Connection, source: str) -> None:
     """Record a successful source ingest inside the caller's transaction."""
-    if source not in ("ga4", "gsc", "meta_ads"):
+    if source not in ("ga4", "gsc", "meta_ads", "google_ads"):
         raise ValueError(f"Unknown source: {source}")
     conn.execute(
         "INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'real')",

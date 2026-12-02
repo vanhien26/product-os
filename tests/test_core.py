@@ -21,6 +21,7 @@ import ingest_commerce_csv  # noqa: E402
 import ingest_meta_ads_csv  # noqa: E402
 import loop as loop_mod  # noqa: E402
 import probe_host_repo  # noqa: E402
+import scan_web  # noqa: E402
 import secrets_vault  # noqa: E402
 
 try:
@@ -47,6 +48,25 @@ except SystemExit:
     sys.modules["mcp.server"] = server_mod
     sys.modules["mcp.server.fastmcp"] = fastmcp_mod
     from product_os import mcp_server  # noqa: E402
+
+
+class TestScanDiff(unittest.TestCase):
+    def test_cross_site_diff_is_ignored(self):
+        prev = {"website_url": "https://a.example", "issues": [{"code": "x", "url": "https://a.example"}]}
+        curr = {"website_url": "https://b.example", "issues": []}
+        self.assertIsNone(scan_web.diff_scans(prev, curr))
+
+    def test_missing_website_url_is_not_compared(self):
+        prev = {"issues": []}
+        curr = {"website_url": "https://a.example", "issues": []}
+        self.assertIsNone(scan_web.diff_scans(prev, curr))
+
+    def test_same_site_diff_reports_new_and_resolved(self):
+        prev = {"website_url": "https://a.example", "issues": [{"code": "old", "url": "https://a.example"}]}
+        curr = {"website_url": "https://a.example", "issues": [{"code": "new", "url": "https://a.example"}]}
+        diff = scan_web.diff_scans(prev, curr)
+        self.assertEqual([i["code"] for i in diff["new_issues"]], ["new"])
+        self.assertEqual([i["code"] for i in diff["resolved_issues"]], ["old"])
 
 
 class TestProbeHostRepo(unittest.TestCase):

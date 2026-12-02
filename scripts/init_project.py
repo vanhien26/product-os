@@ -192,6 +192,9 @@ def main() -> int:
     clarity_project, clarity_ai_verified = "", False
     meta_ads_enabled = "meta_pixel" in detected_sdks
     meta_ad_account_id, meta_ads_access_mode = "", "read_only"
+    google_ads_enabled = "google_ads" in detected_sdks
+    google_ads_customer_id = ""
+    google_ads_login_customer_id, google_ads_access_mode = "", "read_only"
     backend_type, mcp_enabled, mcp_server, mcp_cred_env = "none", False, "", ""
     ga4_backfill, gsc_backfill, ingest_cadence, report_cadence = 30, 90, "daily", "weekly"
     domain_pack = probe.get("recommended_pack") or "packs/web-analytics"
@@ -257,6 +260,12 @@ def main() -> int:
             meta_ad_account_id = ask("    Meta Ad Account ID (vd: act_123456789)", "")
             meta_ads_access_mode = ask("    Chế độ (read_only | read_write_paused)", "read_only")
 
+        google_ads_enabled = ask_yn("  Có chạy Google Ads?", google_ads_enabled)
+        if google_ads_enabled:
+            google_ads_customer_id = ask("    Google Ads Customer ID (vd: 123-456-7890)", "")
+            google_ads_login_customer_id = ask("    Login customer ID nếu đi qua MCC (bỏ trống nếu không)", "")
+            google_ads_access_mode = ask("    Chế độ (read_only | read_write_paused)", "read_only")
+
         backend_type = ask(
             "  Backend/CMS (none | wordpress | woocommerce | strapi | haravan | sapo | custom)",
             "none")
@@ -302,6 +311,11 @@ def main() -> int:
             "enabled": meta_ads_enabled, "ad_account_id": meta_ad_account_id,
             "access_mode": meta_ads_access_mode,
         })
+        ds.setdefault("google_ads", {}).update({
+            "enabled": google_ads_enabled, "customer_id": google_ads_customer_id,
+            "login_customer_id": google_ads_login_customer_id,
+            "access_mode": google_ads_access_mode,
+        })
         ds.setdefault("mcp", {}).update({
             "enabled": mcp_enabled, "backend_type": backend_type,
             "server": mcp_server, "credentials_env": mcp_cred_env,
@@ -343,6 +357,9 @@ def main() -> int:
             "CLARITY_PROJECT_ID": clarity_project,
             "META_AD_ACCOUNT_ID": meta_ad_account_id,
             "META_ADS_ACCESS_MODE": meta_ads_access_mode,
+            "GOOGLE_ADS_CUSTOMER_ID": google_ads_customer_id,
+            "GOOGLE_ADS_LOGIN_CUSTOMER_ID": google_ads_login_customer_id,
+            "GOOGLE_ADS_ACCESS_MODE": google_ads_access_mode,
             "SEARCH_DEMAND_KEYWORDS": sd_keywords,
             "BACKEND_TYPE": backend_type,
             "MCP_SERVER": mcp_server,
@@ -364,6 +381,7 @@ def main() -> int:
             "CLARITY_ENABLED": "true" if clarity_enabled else "false",
             "CLARITY_AI_VERIFIED": "true" if clarity_ai_verified else "false",
             "META_ADS_ENABLED": "true" if meta_ads_enabled else "false",
+            "GOOGLE_ADS_ENABLED": "true" if google_ads_enabled else "false",
             "AI_VISIBILITY_GOAL_ENABLED": "true" if ai_visibility_goal else "false",
             "MCP_ENABLED": "true" if mcp_enabled else "false",
             "INGEST_CADENCE": ingest_cadence,

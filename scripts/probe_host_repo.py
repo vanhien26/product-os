@@ -36,6 +36,7 @@ ANALYTICS_PATTERNS = {
     "amplitude": [r"@amplitude/analytics", r"amplitude\.init"],
     "clarity": [r"clarity\.ms/tag", r"@microsoft/clarity"],
     "meta_pixel": [r"connect\.facebook\.net/.*/fbevents\.js", r"fbq\("],
+    "google_ads": [r"\bAW-\d{6,12}\b", r"googleadservices\.com", r"googleads\.g\.doubleclick\.net", r"gtag\('config',\s*'AW-"],
 }
 
 

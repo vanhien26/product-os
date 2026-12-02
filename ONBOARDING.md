@@ -17,6 +17,11 @@ haravan | sapo | custom | none. Nếu khác `none` -> bật `data_sources.mcp`
 trong config và dùng pack `packs/backend-mcp/` (dữ liệu orders/revenue thật
 đối soát với GA4).
 
+Và hỏi **kênh ads** đang chạy: Meta Ads (`packs/meta-ads/`) và/hoặc Google Ads
+(`packs/google-ads/` - gồm MCP server `google-ads-mcp` cho GAQL query trực tiếp
+và adapter ingest -> `fact_ads_daily`). Probe codebase tự detect tag `AW-` /
+`googleadservices.com` (Google Ads) và `fbq(` (Meta Pixel) để gợi ý bật nguồn.
+
 ## BƯỚC 0.5 - KHẢO SÁT CODEBASE ĐÍCH (bắt buộc khi tích hợp vào repo có sẵn)
 
 Trước khi intake, agent phải quét codebase đích để biết tracking đang ở trạng thái nào.
@@ -118,6 +123,13 @@ Với backend/MCP: agent phải hỏi user **MCP server command/URL** và **các
 credentials** (token env var, config file, OAuth...). Chi tiết contract adapter
 xem `packs/backend-mcp/README.md`.
 
+Với Google Ads: credentials là **ADC (Application Default Credentials)** qua
+`gcloud auth application-default login` với scope `adwords` - người dùng tự
+chạy trên máy của họ, agent chỉ cần đường dẫn file JSON trong
+`GOOGLE_APPLICATION_CREDENTIALS` và Customer ID trong config. Chi tiết setup
+(GCP project, enable Google Ads API, API access level, OAuth client) xem
+`packs/google-ads/README.md`.
+
 ## BƯỚC 3 - EVENT MAP (GA4) + FEATURES + SEARCH DEMAND
 
 ```bash
@@ -178,3 +190,75 @@ target_rank có thể để 0/1 nếu chưa có data, cập nhật sau bằng ke
   `ingest.cadence` trong config.yaml.
 - `./scripts/verify.sh` sau mọi thay đổi scripts/schema.
 - `scripts/track_decisions.py --audit` hàng tuần đối soát quyết định đến hạn.
+
+---
+
+## BƯỚC 7 - LUỒNG XỬ LÝ KHI CÓ YÊU CẦU TÍCH HỢP NGUỒN/MCP MỚI
+
+Khi người dùng yêu cầu "tích hợp <nền tảng>" (Google Ads, TikTok Ads, backend CMS,
+analytics mới...), agent KHÔNG tự ý setup credentials hay chạy dữ liệu thật.
+Agent làm theo flow chuẩn sau, hỏi đủ thông tin trước khi triển khai:
+
+### 7.1 - Xác định loại tích hợp
+
+| Loại | Dấu hiệu | Đi tiếp |
+|---|---|---|
+| Ads platform | spend/impressions/conversions -> `fact_ads_daily` | Mục 7.2, pack `packs/<ads>/` |
+| Backend/CMS commerce | orders/revenue -> `fact_commerce_daily` | `packs/backend-mcp/` |
+| Analytics mới | funnel/search events -> `fact_funnel_daily`/`fact_search_daily` | pack mới theo `_template_pack/` |
+| MCP server nói chung | agent cần tool call trực tiếp, không cần ingest | `.devin/mcp_config.local.json` + pack README mô tả tools |
+
+### 7.2 - Tra cứu pack đã có chưa
+
+- Tra `00_HARNESS_CORE/FAST_ROUTING_INDEX.md` trước. Pack đã tồn tại (vd:
+  `packs/google-ads/`, `packs/meta-ads/`) -> chỉ cần điền config + credentials,
+  không viết lại adapter.
+- Chưa có -> tạo pack mới theo đúng pattern: `packs/<ten>/README.md` (mục đích,
+  bảng tools, guardrails an toàn, setup credentials) + adapter ingest nếu cần.
+
+### 7.3 - Hỏi credentials (người dùng tự làm, agent không đụng secret)
+
+- Agent chỉ hỏi **đường dẫn file** hoặc **tên env var**, tuyệt đối không yêu cầu
+  dán nội dung token/JSON.
+- Credentials luôn để NGOÀI repo; `.devin/mcp_config.local.json` và file env đã
+  được gitignore - kiểm tra lại trước khi ghi config.
+- Với Google Ads: credentials là ADC (`gcloud auth application-default login`
+  scope `adwords`), user tự chạy trên máy mình; agent chỉ cần project ID +
+  Customer ID.
+
+### 7.4 - Checklist wire vào hệ thống (bắt buộc đủ các điểm)
+
+1. `config.yaml` -> block `data_sources.<ten_nguon>` mới.
+2. `src/product_os/cli.py` -> thêm key vào `INGEST_SCRIPTS` (+ tuple CSV args
+   nếu có adapter CSV).
+3. `scripts/workflow.py` -> thêm vào `SOURCES` để health check nhận diện.
+4. `src/product_os/mcp_server.py` -> thêm tên nguồn vào `get_project_profile`.
+5. `packs/web-analytics/_ingest_common.py` -> whitelist `mark_source_real` nếu
+   nguồn ghi meta key mới.
+6. `scripts/probe_host_repo.py` -> thêm regex detect tag/SDK nếu muốn intake
+   tự gợi ý bật nguồn.
+7. `scripts/init_project.py` -> thêm câu hỏi advanced + token map nếu nguồn
+   thuộc diện onboarding chuẩn.
+8. `.devin/mcp_config.local.json` -> khai báo MCP server (nếu có) với env trỏ
+   credentials; file này gitignored.
+9. `00_HARNESS_CORE/FAST_ROUTING_INDEX.md` + file này -> đăng ký route để agent
+   sau tra được.
+
+### 7.5 - Verify trước khi bàn giao
+
+```bash
+./.venv/bin/python -m py_compile <các file mới/sửa>
+./scripts/verify.sh
+./.venv/bin/python scripts/check_contracts.py   # routing index paths phải tồn tại
+# Test ingest bằng file CSV mẫu -> đọc lại DB -> XÓA dữ liệu test, trả DB về trạng thái cũ
+```
+
+### 7.6 - Ranh giới
+
+- Access mode mặc định `read_only`. Mọi mutate (đổi budget, targeting, status)
+  phải qua guardrail: propose -> người dùng duyệt -> `log_decision` -> audit log.
+- Không kết luận hiệu quả ads từ số platform tự báo; luôn đối soát
+  `v_ads_blended_roas` với doanh thu backend trước khi đề xuất hành động.
+- Ví dụ đã làm mẫu: tích hợp Google Ads theo flow này tại `packs/google-ads/`
+  (README + 2 adapter + wire đầy đủ 9 điểm) - đọc README đó trước khi tích hợp
+  nền tảng ads mới.
