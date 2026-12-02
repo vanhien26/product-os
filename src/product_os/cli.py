@@ -68,6 +68,12 @@ def cmd_init(rest: list) -> int:
     p.add_argument("--repo", default="", help="Git URL template - clone full repo (legacy/self-host)")
     p.add_argument("--ref", default="", help="Branch/tag/ref cụ thể (chỉ với --repo)")
     p.add_argument("--dir", default=".product-os", help="Thư mục workspace (mặc định ./.product-os)")
+    p.add_argument(
+        "--mode",
+        choices=("auto", "copy", "symlink"),
+        default="auto",
+        help="auto (mặc định: copy nếu chạy từ uvx/cache tạm, ngược lại symlink), copy, hoặc symlink",
+    )
     args = p.parse_args(rest)
 
     target = Path(args.dir).expanduser().resolve()
@@ -96,7 +102,8 @@ def cmd_init(rest: list) -> int:
 
     # Mặc định: scaffold .product-os/ mỏng, kernel nằm trong package đã cài.
     print(f"[*] Tạo Product OS workspace: {target}")
-    scaffold_workspace(target)
+    copy_flag = None if args.mode == "auto" else (args.mode == "copy")
+    scaffold_workspace(target, copy=copy_flag)
     print(f"[+] Workspace sẵn sàng: {target}")
     print("    Tiếp theo: product-os intake && product-os setup")
     return 0
@@ -170,7 +177,9 @@ def cmd_doctor(root: str, rest: list) -> int:
     rc = run_script(ws, "scripts/check_project_state.py", rest)
     print("\n[*] Biến môi trường credentials:")
     for var in ("GA4_PROPERTY_ID", "GA4_CREDENTIALS_PATH", "GSC_SITE_URL",
-                "GSC_CREDENTIALS_PATH", "GTM_CONTAINER_ID"):
+                "GSC_CREDENTIALS_PATH", "GTM_CONTAINER_ID",
+                "GOOGLE_ADS_CUSTOMER_ID", "GOOGLE_ADS_LOGIN_CUSTOMER_ID",
+                "GOOGLE_APPLICATION_CREDENTIALS"):
         val = os.environ.get(var)
         print(f"    {var:<24}: {'đã set' if val else 'chưa set'}")
     try:
@@ -214,6 +223,21 @@ def cmd_mcp(root: str, rest: list) -> int:
         cwd=ws, env=env)
 
 
+def cmd_ui(root: str, rest: list) -> int:
+    """Chạy Local Web UI tương tác cho Product OS workspace."""
+    p = argparse.ArgumentParser(prog="product-os ui")
+    p.add_argument("--host", default="127.0.0.1", help="Host bind (mặc định 127.0.0.1)")
+    p.add_argument("--port", type=int, default=8765, help="Port HTTP (mặc định 8765)")
+    p.add_argument("--no-open", action="store_true", help="Không tự mở trình duyệt")
+    args = p.parse_args(rest)
+
+    ws = ws_or_fail(root)
+    if not ws:
+        return 1
+    from .ui_server import serve
+    return serve(ws, host=args.host, port=args.port, open_browser=not args.no_open)
+
+
 DISPATCH = {
     "init": lambda root, rest: cmd_init(rest),
     "setup": cmd_setup,
@@ -240,6 +264,7 @@ DISPATCH = {
     "agent-check": lambda root, rest: cmd_passthrough(root, "scripts/agent_check.py", rest),
     "eval-routes": lambda root, rest: cmd_passthrough(root, "scripts/eval_routes.py", rest),
     "mcp": lambda root, rest: cmd_mcp(root, rest),
+    "ui": cmd_ui,
 }
 
 USAGE = """product-os - Product OS CLI
@@ -252,7 +277,7 @@ USAGE = """product-os - Product OS CLI
   cwv [--url URL|--from-scan|--from-gsc]      Core Web Vitals qua PageSpeed Insights (cần PSI_API_KEY)
   loop [--ingest|--inspect N|--audit|--knowledge|--cwv|--dashboard|--all]  Chạy 1 chu kỳ Operating Loop
   review-web [args]                            Tạo lại review từ scan và GSC hiện có
-  ingest <ga4|gsc|gsc-inspect|gtm|ga4-csv|gsc-csv|ai-citations-csv|meta-ads|meta-ads-csv|commerce-csv> [args]  Nạp dữ liệu
+  ingest <ga4|gsc|gsc-inspect|gtm|ga4-csv|gsc-csv|ai-citations-csv|meta-ads|meta-ads-csv|google-ads|google-ads-csv|commerce-csv> [args]  Nạp dữ liệu
   dashboard [args]                             Sinh dashboard.html
   query [args]                                 Truy vấn data mart
   decide [args]                                Decision log (track_decisions.py)
@@ -268,6 +293,7 @@ USAGE = """product-os - Product OS CLI
   agent-check [--json|--report|--strict]       Preflight các cổng trước khi phân tích
   eval-routes [--check|--json]                 Kiểm tra golden set và scorecard route LLM
   mcp                                          Chạy MCP server (stdio) - agent "Product OS"
+  ui [--port 8765] [--no-open]                 Mở Local Web UI tương tác (Memory, Insights, Decisions)
 
 Global: --root <dir> đặt ở bất kỳ đâu (hoặc env PRODUCT_OS_ROOT).
 Mọi args sau subcommand truyền nguyên vẹn cho script workspace.

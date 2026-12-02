@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Product OS - Local UI</title>
+  <style>
+    :root {
+      --bg: #0f1419; --card: #161d24; --border: #26313d;
+      --text: #e6edf3; --muted: #8b98a5; --accent: #3b82f6;
+      --green: #22c55e; --amber: #f59e0b; --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.5;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 24px; border-bottom: 1px solid var(--border); background: var(--card);
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    .meta-badges { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+    .badge {
+      padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+      background: #1c252e; color: var(--muted);
+    }
+    .badge.real { color: var(--green); border-color: #1e462a; }
+    .badge.sample { color: var(--amber); border-color: #4a3512; }
+    .badge.ACHIEVED { color: var(--green); }
+    .badge.MISSED { color: var(--red); }
+    .badge.IN_PROGRESS { color: var(--amber); }
+    .badge.SUPERSEDED { color: var(--muted); text-decoration: line-through; }
+    nav {
+      display: flex; gap: 8px; padding: 12px 24px; border-bottom: 1px solid var(--border);
+    }
+    nav button {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500;
+    }
+    nav button.active {
+      background: var(--card); color: var(--text); border-color: var(--border);
+    }
+    main { max-width: 1120px; margin: 0 auto; padding: 20px 24px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 15px; color: var(--text); }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+    input, select, textarea {
+      width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 13px;
+    }
+    button.primary {
+      margin-top: 12px; padding: 8px 14px; border-radius: 6px; border: 0;
+      background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; font-size: 13px;
+    }
+    button.small {
+      padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border);
+      background: #1c252e; color: var(--text); cursor: pointer; font-size: 12px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; }
+    .row-inline { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+    .row-inline > div { flex: 1; min-width: 150px; }
+    .edge { font-size: 12px; color: var(--muted); padding: 4px 0; border-bottom: 1px dashed var(--border); }
+    .msg { font-size: 13px; margin-top: 8px; color: var(--green); }
+    .err { color: var(--red); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="projTitle">Product OS</h1>
+    <div class="meta-badges">
+      <span id="datasetBadge" class="badge">loading...</span>
+      <span id="decisionBadge" class="badge">decisions: -</span>
+    </div>
+  </header>
+
+  <nav>
+    <button class="active" onclick="switchTab('memory', this)">Memory &amp; Insights</button>
+    <button onclick="switchTab('decisions', this)">Decisions</button>
+    <button onclick="switchTab('overview', this)">Overview</button>
+  </nav>
+
+  <main>
+    <section id="tab-memory" class="panel active">
+      <div class="card">
+        <h2>Truy xuất Hybrid Memory (FTS5 + Graph 1-hop)</h2>
+        <div class="row-inline">
+          <div style="flex:2">
+            <label>Từ khóa tìm kiếm</label>
+            <input id="memQuery" placeholder="vd: phí ship, checkout, onboarding..." />
+          </div>
+          <div>
+            <label>Feature Key</label>
+            <input id="memFeature" placeholder="vd: checkout" />
+          </div>
+          <div style="flex:0 0 auto">
+            <label><input type="checkbox" id="memSuperseded" style="width:auto" /> Hiện cả bản cũ (SUPERSEDED)</label>
+            <button class="primary" style="margin-top:0" onclick="searchMemory()">Tìm kiếm</button>
+          </div>
+        </div>
+        <div id="memResults" style="margin-top:14px"></div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h2>Ghi Customer Insight mới</h2>
+          <label>Vấn đề khách hàng (Pain point) *</label>
+          <textarea id="insPain" rows="2" placeholder="Khách thoát ở bước thanh toán vì..."></textarea>
+          <div class="row-inline">
+            <div>
+              <label>Feature Key</label>
+              <input id="insFeature" placeholder="checkout" />
+            </div>
+            <div>
+              <label>Nguồn</label>
+              <select id="insSource">
+                <option value="interview">interview</option>
+                <option value="support_ticket">support_ticket</option>
+                <option value="survey">survey</option>
+                <option value="review">review</option>
+              </select>
+            </div>
+            <div>
+              <label>Mức độ (1-5)</label>
+              <input id="insSeverity" type="number" min="1" max="5" value="4" />
+            </div>
+          </div>
+          <label>Trích dẫn nguyên văn</label>
+          <input id="insQuote" placeholder="Câu nói thực tế của khách hàng..." />
+          <button class="primary" onclick="submitInsight()">Lưu Insight</button>
+          <div id="insMsg" class="msg"></div>
+        </div>
+
+        <div class="card">
+          <h2>Insights gần nhất</h2>
+          <div id="recentInsights">Đang tải...</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-decisions" class="panel">
+      <div class="card">
+        <h2>Ghi Quyết định mới (Closed-Loop)</h2>
+        <div class="row-inline">
+          <div style="flex:2">
+            <label>Tên quyết định *</label>
+            <input id="decName" placeholder="vd: Hiển thị phí ship sớm ở giỏ hàng" />
+          </div>
+          <div>
+            <label>Metric *</label>
+            <input id="decMetric" placeholder="vd: checkout_cvr" />
+          </div>
+          <div>
+            <label>Feature Key</label>
+            <input id="decFeature" placeholder="checkout" />
+          </div>
+        </div>
+        <div class="row-inline">
+          <div>
+            <label>Baseline</label>
+            <input id="decBase" type="number" step="any" value="0" />
+          </div>
+          <div>
+            <label>Target</label>
+            <input id="decTarget" type="number" step="any" value="0" />
+          </div>
+          <div>
+            <label>Chiều tốt</label>
+            <select id="decDir">
+              <option value="higher">higher (cao hơn tốt)</option>
+              <option value="lower">lower (thấp hơn tốt)</option>
+            </select>
+          </div>
+          <div>
+            <label>Hạn đối soát *</label>
+            <input id="decDate" type="date" />
+          </div>
+        </div>
+        <div class="row-inline">
+          <div>
+            <label>Gắn Insight IDs (cách nhau dấu phẩy)</label>
+            <input id="decInsights" placeholder="vd: 1, 2" />
+          </div>
+          <div>
+            <label>Thay thế Decision ID cũ (nếu có)</label>
+            <input id="decSupersedes" type="number" placeholder="vd: 1" />
+          </div>
+        </div>
+        <button class="primary" onclick="submitDecision()">Lưu Quyết định</button>
+        <div id="decMsg" class="msg"></div>
+      </div>
+
+      <div class="card">
+        <h2>Sổ cái Quyết định (Decision Audit Trail)</h2>
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Quyết định</th><th>Metric</th><th>Baseline / Target</th><th>Thực tế</th><th>Hạn</th><th>Trạng thái</th><th></th></tr>
+          </thead>
+          <tbody id="decTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-overview" class="panel">
+      <div class="card">
+        <h2>Tổng quan Workspace</h2>
+        <pre id="overviewJson" style="font-size:12px; color:var(--muted); overflow:auto"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function switchTab(id, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + id).classList.add('active');
+      btn.classList.add('active');
+    }
+    async function loadOverview() {
+      const r = await fetch('/api/overview');
+      const data = await r.json();
+      const ctx = data.context || {};
+      const proj = ctx.project || {};
+      document.getElementById('projTitle').textContent = 'Product OS - ' + (proj.name || ctx.workspace || 'Workspace');
+      const mode = (ctx.dataset || {}).dataset_mode || 'unknown';
+      const db = document.getElementById('datasetBadge');
+      db.textContent = 'dataset: ' + mode;
+      db.className = 'badge ' + (mode === 'real' ? 'real' : 'sample');
+      const decs = ctx.decisions || {};
+      document.getElementById('decisionBadge').textContent = `in_progress: ${decs.in_progress || 0} | overdue: ${decs.overdue || 0}`;
+
+      const insHtml = (data.insights || []).slice(0, 10).map(i =>
+        `<div class="edge"><b>#${i.id}</b> [${esc(i.feature_key || 'general')}] (${i.severity}/5) ${esc(i.pain_point)}</div>`
+      ).join('') || '<div class="edge">Chưa có insight nào.</div>';
+      document.getElementById('recentInsights').innerHTML = insHtml;
+
+      const decRows = (data.decisions || []).map(d => `
+        <tr>
+          <td>#${d.id}</td>
+          <td>${esc(d.decision_name)}</td>
+          <td>${esc(d.metric_name)}</td>
+          <td>${d.baseline_val} -> ${d.target_val}</td>
+          <td>${d.actual_val ?? '-'}</td>
+          <td>${esc(d.review_date)}</td>
+          <td><span class="badge ${esc(d.status)}">${esc(d.status)}</span></td>
+          <td>${d.status === 'IN_PROGRESS' ? `<button class="small" onclick="closeDecision(${d.id})">Đóng</button>` : ''}</td>
+        </tr>`).join('') || '<tr><td colspan="8">Chưa có quyết định nào.</td></tr>';
+      document.getElementById('decTable').innerHTML = decRows;
+      document.getElementById('overviewJson').textContent = JSON.stringify(ctx, null, 2);
+    }
+
+    async function searchMemory() {
+      const q = document.getElementById('memQuery').value;
+      const fk = document.getElementById('memFeature').value;
+      const inc = document.getElementById('memSuperseded').checked ? '1' : '0';
+      const r = await fetch(`/api/memory?q=${encodeURIComponent(q)}&feature_key=${encodeURIComponent(fk)}&include_superseded=${inc}`);
+      const d = await r.json();
+      const seeds = (d.seeds || []).map(s =>
+        `<div class="edge"><span class="badge ${esc(s.status)}">${esc(s.status)}</span> <b>${esc(s.node_id)}</b>: ${esc(s.title)} <span style="color:var(--muted)">(${esc(s.summary)})</span></div>`
+      ).join('');
+      const rels = (d.relations || []).map(e =>
+        `<div class="edge">${esc(e.src_node)} --<b>${esc(e.relation)}</b>--&gt; ${esc(e.dst_node)} (${esc(e.created_at)})</div>`
+      ).join('');
+      document.getElementById('memResults').innerHTML =
+        `<div><b>Nodes khớp (${(d.seeds||[]).length}):</b>${seeds || '<div class="edge">Không tìm thấy node phù hợp.</div>'}</div>` +
+        `<div style="margin-top:10px"><b>Liên kết đồ thị (${(d.relations||[]).length}):</b>${rels || '<div class="edge">Chưa có cạnh liên kết.</div>'}</div>`;
+    }
+
+    async function submitInsight() {
+      const msg = document.getElementById('insMsg');
+      msg.className = 'msg';
+      const r = await fetch('/api/insights', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          pain_point: document.getElementById('insPain').value,
+          feature_key: document.getElementById('insFeature').value,
+          source: document.getElementById('insSource').value,
+          severity: Number(document.getElementById('insSeverity').value),
+          evidence_quote: document.getElementById('insQuote').value,
+        })
+      });
+      const d = await r.json();
+      if (!r.ok) { msg.className = 'msg err'; msg.textContent = d.error || 'Lỗi'; return; }
+      msg.textContent = `Đã lưu insight #${d.id} (${d.node_id})`;
+      document.getElementById('insPain').value = '';
+      document.getElementById('insQuote').value = '';
+      loadOverview();
+      searchMemory();
+    }
+
+    async function submitDecision() {
+      const msg = document.getElementById('decMsg');
+      msg.className = 'msg';
+      const rawIns = document.getElementById('decInsights').value.split(',').map(x => x.trim()).filter(Boolean);
+      const r = await fetch('/api/decisions', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          decision_name: document.getElementById('decName').value,
+          metric_name: document.getElementById('decMetric').value,
+          feature_key: document.getElementById('decFeature').value,
+          baseline_val: Number(document.getElementById('decBase').value),
+          target_val: Number(document.getElementById('decTarget').value),
+          metric_direction: document.getElementById('decDir').value,
+          review_date: document.getElementById('decDate').value,
+          insight_ids: rawIns,
+          supersedes_decision_id: document.getElementById('decSupersedes').value || null,
+        })
+      });
+      const d = await r.json();
+      if (!r.ok) { msg.className = 'msg err'; msg.textContent = d.error || 'Lỗi'; return; }
+      msg.textContent = `Đã lưu quyết định #${d.id}`;
+      loadOverview();
+      searchMemory();
+    }
+
+    async function closeDecision(id) {
+      const val = prompt(`Nhập giá trị thực tế (actual_val) cho quyết định #${id}:`);
+      if (val === null || val.trim() === '') return;
+      const r = await fetch(`/api/decisions/${id}/close`, {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ actual_val: Number(val) })
+      });
+      if (r.ok) { loadOverview(); searchMemory(); }
+    }
+
+    const d = new Date(); d.setDate(d.getDate() + 14);
+    document.getElementById('decDate').value = d.toISOString().slice(0, 10);
+    loadOverview();
+    searchMemory();
+  </script>
+</body>
+</html>

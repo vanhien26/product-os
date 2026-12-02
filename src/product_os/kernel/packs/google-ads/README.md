@@ -59,7 +59,7 @@ Server chạy local qua `stdio` + Application Default Credentials (ADC), pin rel
 
 1. **Mặc định read-only cho phân tích.** Server có mutate tools (assets, labels) nhưng KHÔNG cho phép đổi budget, campaign status hay targeting qua pack này. Mọi nhu cầu mutate phải qua quy trình propose -> người dùng duyệt -> `log_decision`.
 2. **Không tin conversions_value của Google Ads làm chân lý.** `reported_revenue` trong `fact_ads_daily` chỉ là số platform tự báo (last click). Luôn đối soát `true_blended_roas` với `backend_revenue` trước khi kết luận hiệu quả ads.
-3. **Audit trail:** mọi quyết định tắt campaign, đổi budget, đổi targeting phải ghi `decision_audit_trail` kèm `review_date`, giống guardrails của Meta Ads.
+3. **Audit trail + guard tool:** mọi quyết định tắt campaign, đổi budget, đổi targeting phải ghi `decision_audit_trail` kèm `review_date`. Trước mọi action mutating gọi MCP tool `check_ads_action_guard` với `platform="google_ads"` - guard đọc `access_mode` trong `data_sources.google_ads` và ngưỡng trong `packs/google-ads/benchmarks.yaml` (cooldown 48h, max 20%/lần sửa).
 4. **Credential ngoài repo:** ADC JSON và OAuth client JSON để ngoài repo (ví dụ `~/.config/product-os/credentials/`); config chỉ chứa path, tuyệt đối không commit nội dung.
 5. **Telemetry:** server chính thức của Google gắn header telemetry `google-ads-mcp/VERSION` vào API call - đây là hành vi của upstream, không tắt được và không chứa dữ liệu tài khoản.
 

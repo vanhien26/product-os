@@ -92,7 +92,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | `query_search` | Top keywords GSC theo impressions: clicks, impressions, ctr, position trung bình. |
 | `query_commerce` | Doanh thu backend theo source (woocommerce/haravan/sapo...) để đối soát GA4. |
 | `query_ads` | Chi tiêu Meta Ads theo campaign và đối soát True Blended ROAS với backend. |
-| `check_ads_action_guard` | Chốt chặn bắt buộc trước khi thực thi hành động Meta Ads qua MCP. |
+| `check_ads_action_guard` | Chốt chặn bắt buộc trước khi thực thi hành động Ads (Meta/Google) qua MCP; tham số `platform` chọn nguồn guardrails. |
 | `list_decisions` | Decision audit trail. Lọc theo `IN_PROGRESS`, `ACHIEVED`, `MISSED` hoặc tất cả. |
 | `log_decision` | Ghi quyết định mới vào decision audit trail (closed-loop) và đồng bộ Hybrid Memory. |
 | `log_insight` | Ghi nhận customer insight mới và gắn liên kết feature vào Hybrid Memory. |

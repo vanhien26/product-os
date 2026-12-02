@@ -12,8 +12,8 @@ Tools:
   query_funnel_summary   - tổng hợp visits -> engagements -> conversions + CVR
   query_search           - top keywords GSC
   query_commerce         - doanh thu backend theo source
-  query_ads              - chi tiêu Meta Ads + đối soát True Blended ROAS
-  check_ads_action_guard - chốt chặn trước hành động Meta Ads qua MCP
+  query_ads              - chi tiêu Ads (Meta/Google) + đối soát True Blended ROAS
+  check_ads_action_guard - chốt chặn trước hành động Ads (Meta/Google) qua MCP
   list_decisions         - decision audit trail
   log_decision           - ghi quyết định mới vào decision_audit_trail
   get_project_profile    - config non-secret (project, funnel, sources)
@@ -229,10 +229,11 @@ def query_commerce() -> list:
 
 @mcp.tool()
 def query_ads(limit: int = 20) -> dict:
-    """Chi tiêu Meta Ads theo campaign và đối soát True Blended ROAS với backend."""
+    """Chi tiêu Ads (Meta + Google, tách theo source) theo campaign và đối soát
+    True Blended ROAS với backend (gộp mọi nền tảng)."""
     conn = _db()
     campaigns = [dict(r) for r in conn.execute("""
-        SELECT campaign_name,
+        SELECT source, campaign_name,
                SUM(spend) AS spend,
                SUM(impressions) AS impressions,
                SUM(clicks) AS clicks,
@@ -240,7 +241,7 @@ def query_ads(limit: int = 20) -> dict:
                SUM(reported_revenue) AS reported_revenue,
                ROUND(SUM(reported_revenue) / NULLIF(SUM(spend), 0), 2) AS platform_roas
         FROM fact_ads_daily
-        GROUP BY campaign_name
+        GROUP BY source, campaign_name
         ORDER BY spend DESC
         LIMIT ?""", (limit,))]
     try:
@@ -263,8 +264,10 @@ def check_ads_action_guard(
     budget_change_pct: float = 0.0,
     target_status: str = "PAUSED",
     approved_by_user: bool = False,
+    platform: str = "meta_ads",
 ) -> dict:
-    """Chốt chặn an toàn bắt buộc trước khi thực thi bất kỳ hành động Meta Ads nào qua MCP."""
+    """Chốt chặn an toàn bắt buộc trước khi thực thi hành động Ads (Meta/Google)
+    qua MCP. platform: 'meta_ads' | 'google_ads'."""
     ws = _ws()
     for lib_dir in (ws / "scripts" / "lib", Path(__file__).resolve().parents[2] / "scripts" / "lib"):
         if lib_dir.is_dir() and str(lib_dir) not in sys.path:
@@ -279,6 +282,7 @@ def check_ads_action_guard(
         budget_change_pct=pct,
         target_status=target_status,
         approved_by_user=approved_by_user,
+        platform=platform,
     )
 
 

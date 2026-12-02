@@ -1,0 +1,24 @@
+# ==============================================================================
+# GOOGLE ADS BENCHMARKS & GUARDRAILS (điền theo thực tế từng dự án)
+# ==============================================================================
+# Để null nếu dự án chưa xác định ngưỡng; agent phải hỏi lại thay vì tự bịa số.
+# Khác Meta: Google Ads dùng smart bidding, "learning period" ~2 tuần khi đổi
+# strategy lớn - nguyên tắc cooldown và giới hạn sửa ngân sách vẫn áp dụng.
+
+version: "1.0"
+
+financial_guardrails:
+  currency: "VND"
+  target_blended_roas: null        # vd: 2.5 (backend_revenue / ad_spend)
+  max_cpa: null                    # chi phí tối đa chấp nhận trên 1 đơn hàng thật
+  over_attribution_ratio: 1.5      # cảnh báo nếu platform_roas / true_blended_roas > 1.5x
+
+delivery_guardrails:
+  min_weekly_conversions_for_learning: 15   # ~30 conversions/30 ngày để smart bidding ổn định
+  cooldown_hours_between_edits: 48          # không sửa budget/targeting liên tiếp trong 48h
+  max_budget_change_pct_per_edit: 20        # tránh reset learning period của smart bidding
+
+creative_guardrails:
+  # Google Ads không có frequency metric như Meta; theo dõi thay qua
+  # search_terms_report (query lãng phí) và impression share lost.
+  min_ctr_pct: null                # điền theo ngành hàng (vd: 3.0 cho search)

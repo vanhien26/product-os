@@ -30,3 +30,12 @@ where = ["src"]
 
 [tool.setuptools]
 include-package-data = true
+
+[tool.setuptools.package-data]
+product_os = [
+    "ui_app.html",
+    "kernel/*",
+    "kernel/**/*",
+    "kernel/.agents/*",
+    "kernel/.agents/**/*",
+]

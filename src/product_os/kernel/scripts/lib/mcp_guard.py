@@ -80,11 +80,17 @@ def check_ads_action(
     budget_change_pct: Optional[float] = None,
     target_status: str = "PAUSED",
     approved_by_user: bool = False,
+    platform: str = "meta_ads",
 ) -> dict:
-    """Kiểm tra policy an toàn trước khi thực thi một hành động Meta Ads qua MCP."""
+    """Kiểm tra policy an toàn trước khi thực thi một hành động Ads qua MCP.
+
+    platform: 'meta_ads' | 'google_ads' (hoặc tên key trong data_sources).
+    Guardrails đọc từ packs/<platform>/benchmarks.yaml (meta-ads, google-ads).
+    """
+    pack_dir = platform.replace("_", "-")
     cfg = _load_yaml(ws / "config.yaml")
-    bench = _load_yaml(ws / "packs" / "meta-ads" / "benchmarks.yaml")
-    ma = (cfg.get("data_sources") or {}).get("meta_ads") or {}
+    bench = _load_yaml(ws / "packs" / pack_dir / "benchmarks.yaml")
+    ma = (cfg.get("data_sources") or {}).get(platform) or {}
     delivery = bench.get("delivery_guardrails") or {}
 
     access_mode = str(ma.get("access_mode") or "read_only").strip()
@@ -100,6 +106,7 @@ def check_ads_action(
             "allowed": allowed,
             "action": action,
             "target_id": target_id,
+            "platform": platform,
             "access_mode": access_mode,
             "reason": reason,
         }

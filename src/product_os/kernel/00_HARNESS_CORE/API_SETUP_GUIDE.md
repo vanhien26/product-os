@@ -23,6 +23,8 @@
 | GTM | Event names draft | `ingest_gtm_export.py` | Export JSON thủ công | không có API |
 | Bing AI Performance | AI citations | `ingest_ai_citations_csv.py` | Export CSV thủ công | không có API |
 | Backend MCP | Commerce data | adapter per-backend | Token/API key per vendor | theo vendor |
+| Google Ads API | Spend/conversions -> fact_ads_daily | `ingest_google_ads_api.py` | ADC (OAuth user/SA) | `adwords` |
+| google-ads-mcp | GAQL query trực tiếp cho agent | MCP server (stdio) | ADC JSON path | `adwords` |
 
 ---
 
@@ -223,7 +225,54 @@ Quy tắc chung:
 
 ---
 
-## 7. CHECKLIST KHI THÊM API MỚI
+## 7. GOOGLE ADS API + GOOGLE-ADS-MCP
+
+Khác GA4/GSC (Service Account thuần), Google Ads bắt buộc **OAuth credential có
+scope `adwords`** + tài khoản ads phải có **API access level** trong Google Ads UI.
+
+### Setup steps
+
+1. GCP project riêng -> enable **Google Ads API**
+   (https://console.cloud.google.com/apis/library/googleads.googleapis.com).
+2. Google Ads UI > Admin/Settings > **API Center**: xác nhận account có access
+   (Basic access trở lên). Không có -> mọi call trả `USER_PERMISSION_DENIED`.
+3. OAuth consent screen (External) + OAuth client loại **Desktop app** -> JSON.
+4. ADC login (user tự chạy, agent không thực hiện):
+   ```bash
+   gcloud auth application-default login \
+     --scopes=https://www.googleapis.com/auth/adwords,https://www.googleapis.com/auth/cloud-platform \
+     --client-id-file=/path/to/client_secret.json
+   ```
+5. Service account thay thế: `GOOGLE_APPLICATION_CREDENTIALS=/path/to/sa.json`
+   (SA phải được add vào Google Ads account hoặc dùng domain-wide delegation).
+
+### Config
+
+- Env: `GOOGLE_ADS_CUSTOMER_ID` (bắt buộc), `GOOGLE_ADS_LOGIN_CUSTOMER_ID`
+  (chỉ khi đi qua MCC), `GOOGLE_APPLICATION_CREDENTIALS` (path ADC JSON),
+  `GOOGLE_ADS_API_VERSION` (mặc định `v26`, bump khi version cũ sunset).
+- Developer token đã sunset 9/2026 - không còn cần.
+- MCP server local: `uvx --from google-ads-mcp==0.0.6 google-ads-mcp`, config
+  mẫu trong `packs/google-ads/README.md` (`.devin/mcp_config.local.json`, gitignored).
+
+### Verify
+
+```bash
+product-os ingest google-ads --days 7
+# hoặc MCP: gọi customers_list_accessible_customers -> phải thấy customer ID
+```
+
+### Lỗi thường gặp
+
+- `USER_PERMISSION_DENIED` / `CUSTOMER_NOT_ENABLED`: thiếu API access trong
+  Google Ads UI hoặc sai customer_id.
+- `DEVELOPER_TOKEN_NOT_APPROVED`: chỉ gặp trên version cũ trước sunset;
+  upgrade `GOOGLE_ADS_API_VERSION`.
+- `login-customer-id` thiếu khi truy cập qua MCC -> `USER_PERMISSION_DENIED`.
+
+---
+
+## 8. CHECKLIST KHI THÊM API MỚI
 
 Trước khi viết adapter cho một API/data source mới:
 

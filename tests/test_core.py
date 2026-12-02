@@ -13,12 +13,14 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 sys.path.insert(0, str(REPO_ROOT / "src/product_os/kernel/scripts"))
 sys.path.insert(0, str(REPO_ROOT / "src/product_os/kernel/scripts" / "lib"))
 sys.path.insert(0, str(REPO_ROOT / "src/product_os/kernel/packs" / "meta-ads"))
+sys.path.insert(0, str(REPO_ROOT / "src/product_os/kernel/packs" / "google-ads"))
 sys.path.insert(0, str(REPO_ROOT / "src/product_os/kernel/packs" / "backend-mcp"))
 
 import check_secrets_leak  # noqa: E402
 import init_project  # noqa: E402
 import ingest_commerce_csv  # noqa: E402
 import ingest_meta_ads_csv  # noqa: E402
+import ingest_google_ads_csv  # noqa: E402
 import loop as loop_mod  # noqa: E402
 import probe_host_repo  # noqa: E402
 import scan_web  # noqa: E402
@@ -208,6 +210,29 @@ class TestMcpServer(unittest.TestCase):
         self.assertEqual(ads["campaigns"][0]["platform_roas"], 5.0)
         self.assertEqual(ads["blended_daily"][0]["true_blended_roas"], 3.0)
 
+    def test_google_ads_csv_ingest(self):
+        csv_path = self.ws / "gads.csv"
+        csv_path.write_text(
+            "Day,Campaign,Campaign ID,Ad group,Ad group ID,Impr.,Clicks,Cost,Conversions,Conv. value\n"
+            "2026-11-28,Brand Search,111,SG Brand,9001,1200,340,\"1.234.567\",\"12\",\"4.500.000\"\n",
+            encoding="utf-8",
+        )
+        rows = ingest_google_ads_csv.parse_csv_rows(csv_path, account_id="123-456-7890")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["source"], "google_ads")
+        self.assertEqual(rows[0]["spend"], 1234567.0)
+        self.assertEqual(rows[0]["reported_revenue"], 4500000.0)
+        self.assertEqual(rows[0]["adset_name"], "SG Brand")
+
+        db = self.ws / "07_ANALYTICS" / "data" / "analytics.sqlite"
+        conn = sqlite3.connect(db)
+        ingest_google_ads_csv.upsert_ads_rows(conn, rows)
+        conn.commit()
+        conn.close()
+        ads = mcp_server.query_ads()
+        self.assertEqual(ads["campaigns"][0]["source"], "google_ads")
+        self.assertEqual(ads["campaigns"][0]["spend"], 1234567.0)
+
     def test_commerce_csv_ingest_groups_and_seeds_feature(self):
         orders_csv = self.ws / "orders.csv"
         orders_csv.write_text(
@@ -278,6 +303,21 @@ class TestMcpServer(unittest.TestCase):
             action="update_budget", target_id="adset_1", budget_change_pct=10.0, approved_by_user=True
         )
         self.assertFalse(blocked_cooldown["allowed"])
+
+        # 7. platform='google_ads' đọc config + benchmarks của pack google-ads
+        (self.ws / "packs" / "google-ads").mkdir(parents=True)
+        shutil.copy2(REPO_ROOT / "src/product_os/kernel/packs" / "google-ads" / "benchmarks.yaml",
+                     self.ws / "packs" / "google-ads" / "benchmarks.yaml")
+        (self.ws / "config.yaml").write_text(
+            "data_sources:\n  google_ads:\n    access_mode: read_only\n",
+            encoding="utf-8",
+        )
+        blocked_gads = mcp_server.check_ads_action_guard(
+            action="update_budget", target_id="ag_1", budget_change_pct=10.0,
+            approved_by_user=True, platform="google_ads",
+        )
+        self.assertFalse(blocked_gads["allowed"])
+        self.assertEqual(blocked_gads["platform"], "google_ads")
 
 
 class TestSecretsVault(unittest.TestCase):

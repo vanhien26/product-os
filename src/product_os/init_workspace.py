@@ -68,24 +68,51 @@ Lệnh thường dùng (chạy từ repo root):
 """
 
 
-def _link(src: Path, dst: Path) -> None:
+def is_ephemeral_env(kernel: Path = KERNEL_ROOT) -> bool:
+    """Phát hiện đang chạy từ cache tạm (uvx / pipx run) để tránh symlink chết."""
+    s = str(kernel).lower().replace("\\", "/")
+    markers = ("/uv/archive-", "/uv/cache/", "/pipx/.cache/", "/tmp/", "/var/folders/")
+    return any(m in s for m in markers)
+
+
+def _link(src: Path, dst: Path, copy: bool = False) -> None:
     if dst.exists() or dst.is_symlink():
         return
     dst.parent.mkdir(parents=True, exist_ok=True)
-    os.symlink(src, dst)
+    if copy:
+        if src.is_dir():
+            shutil.copytree(
+                src,
+                dst,
+                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+                dirs_exist_ok=True,
+            )
+        else:
+            shutil.copy2(src, dst)
+    else:
+        os.symlink(src, dst)
 
 
-def _mirror_dir(kernel_dir: Path, ws_dir: Path, real_names: set[str]) -> None:
-    """Tạo ws_dir real; symlink mọi entry của kernel_dir trừ real_names."""
+def _mirror_dir(
+    kernel_dir: Path, ws_dir: Path, real_names: set[str], copy: bool = False
+) -> None:
+    """Tạo ws_dir real; symlink (hoặc copy) mọi entry của kernel_dir trừ real_names."""
     ws_dir.mkdir(parents=True, exist_ok=True)
     for entry in sorted(kernel_dir.iterdir()):
         if entry.name in real_names or entry.name == "__pycache__":
             continue
-        _link(entry, ws_dir / entry.name)
+        _link(entry, ws_dir / entry.name, copy=copy)
 
 
-def scaffold_workspace(ws: Path, kernel: Path = KERNEL_ROOT) -> Path:
-    """Tạo workspace tại `ws`. Trả về đường dẫn workspace."""
+def scaffold_workspace(
+    ws: Path, kernel: Path = KERNEL_ROOT, copy: bool | None = None
+) -> Path:
+    """Tạo workspace tại `ws`. Trả về đường dẫn workspace.
+
+    copy=None: tự động chọn copy khi chạy từ env tạm (uvx/pipx run),
+    hoặc symlink khi cài cố định.
+    """
+    use_copy = is_ephemeral_env(kernel) if copy is None else copy
     ws = ws.expanduser().resolve()
     ws.mkdir(parents=True, exist_ok=True)
 
@@ -107,8 +134,8 @@ def scaffold_workspace(ws: Path, kernel: Path = KERNEL_ROOT) -> Path:
         encoding="utf-8")
     (ws / "reports").mkdir(exist_ok=True)
 
-    # 07_ANALYTICS: real data/ + eval symlink + file symlinks
-    _mirror_dir(kernel / "07_ANALYTICS", ws / "07_ANALYTICS", {"data"})
+    # 07_ANALYTICS: real data/ + eval + files
+    _mirror_dir(kernel / "07_ANALYTICS", ws / "07_ANALYTICS", {"data"}, copy=use_copy)
     (ws / "07_ANALYTICS" / "data").mkdir(exist_ok=True)
 
     # 08_DECISION_LOG: copy skeleton (instance sở hữu nội dung)
@@ -118,35 +145,40 @@ def scaffold_workspace(ws: Path, kernel: Path = KERNEL_ROOT) -> Path:
         if f.is_file() and not (dl_dst / f.name).exists():
             shutil.copy2(f, dl_dst / f.name)
 
-    # 00_HARNESS_CORE: real dir, symlink files trừ output freshness
-    _mirror_dir(kernel / "00_HARNESS_CORE", ws / "00_HARNESS_CORE", HARNESS_REAL_FILES)
+    # 00_HARNESS_CORE: real dir, mirror files trừ output freshness
+    _mirror_dir(
+        kernel / "00_HARNESS_CORE",
+        ws / "00_HARNESS_CORE",
+        HARNESS_REAL_FILES,
+        copy=use_copy,
+    )
 
-    # packs: real dir; web-analytics mirror riêng, còn lại symlink nguyên
+    # packs: real dir; web-analytics mirror riêng, còn lại mirror nguyên
     packs_ws = ws / "packs"
     packs_ws.mkdir(exist_ok=True)
     for pack in sorted((kernel / "packs").iterdir()):
         if not pack.is_dir() or pack.name == "__pycache__":
             continue
         if pack.name == "web-analytics":
-            _mirror_dir(pack, packs_ws / pack.name, WEB_ANALYTICS_REAL_FILES)
-        elif pack.name in PACK_DIR_LINKS:
-            _link(pack, packs_ws / pack.name)
+            _mirror_dir(
+                pack, packs_ws / pack.name, WEB_ANALYTICS_REAL_FILES, copy=use_copy
+            )
         else:
-            _link(pack, packs_ws / pack.name)
+            _link(pack, packs_ws / pack.name, copy=use_copy)
 
-    # Symlink nguyên các thư mục asset còn lại
+    # Mirror các thư mục asset còn lại
     for name in DIR_LINKS:
         src = kernel / name
         if src.exists():
-            _link(src, ws / name)
+            _link(src, ws / name, copy=use_copy)
 
-    # Symlink mọi top-level asset khác chưa xử lý (docs kèm kernel nếu có)
+    # Mirror mọi top-level asset khác chưa xử lý (docs kèm kernel nếu có)
     handled = {"config.yaml", "README.md", "reports", "07_ANALYTICS",
                "08_DECISION_LOG", "00_HARNESS_CORE", "packs", *DIR_LINKS}
     for entry in sorted(kernel.iterdir()):
         if entry.name in handled or entry.name.startswith(".") or entry.name == "__pycache__":
             continue
         if entry.is_dir() and not (ws / entry.name).exists():
-            _link(entry, ws / entry.name)
+            _link(entry, ws / entry.name, copy=use_copy)
 
     return ws
