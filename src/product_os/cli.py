@@ -173,6 +173,17 @@ def cmd_doctor(root: str, rest: list) -> int:
     return rc
 
 
+def cmd_context(root: str, rest: list) -> int:
+    """In JSON ngữ cảnh khởi động gọn cho Agent."""
+    import json
+    from .workspace import collect_session_context
+    ws = ws_or_fail(root)
+    if not ws:
+        return 1
+    print(json.dumps(collect_session_context(ws), ensure_ascii=False, indent=2))
+    return 0
+
+
 def cmd_mcp(root: str, rest: list) -> int:
     """Chạy MCP server stdio trong workspace."""
     ws = ws_or_fail(root)
@@ -201,9 +212,15 @@ DISPATCH = {
     "prioritize": lambda root, rest: cmd_passthrough(root, "scripts/prioritize_initiatives.py", rest),
     "verify": lambda root, rest: (lambda ws: run_bash(ws, "scripts/verify.sh") if ws else 1)(ws_or_fail(root)),
     "doctor": cmd_doctor,
+    "first-report": lambda root, rest: cmd_passthrough(root, "scripts/workflow.py", ["first-report", *rest]),
+    "health": lambda root, rest: cmd_passthrough(root, "scripts/workflow.py", ["health", *rest]),
+    "actions": lambda root, rest: cmd_passthrough(root, "scripts/workflow.py", ["actions", *rest]),
     "knowledge-check": lambda root, rest: cmd_passthrough(
         root, "scripts/check_knowledge_freshness.py", rest),
     "secrets": lambda root, rest: cmd_passthrough(root, "scripts/lib/secrets_vault.py", rest),
+    "context": cmd_context,
+    "agent-check": lambda root, rest: cmd_passthrough(root, "scripts/agent_check.py", rest),
+    "eval-routes": lambda root, rest: cmd_passthrough(root, "scripts/eval_routes.py", rest),
     "mcp": lambda root, rest: cmd_mcp(root, rest),
 }
 
@@ -224,8 +241,14 @@ USAGE = """product-os - Product OS CLI
   prioritize [args]                            Xếp hạng initiatives RICE
   verify                                       Smoke test kernel
   doctor                                       Trạng thái workspace + env credentials
+  first-report                                 Hướng dẫn từ cài đặt đến báo cáo đầu tiên
+  health                                       Kiểm tra độ sẵn sàng từng nguồn dữ liệu
+  actions [--scan PATH] [--out PATH]           Tạo hàng đợi hành động từ scan JSON
   knowledge-check [args]                       Kiểm tra độ mới tri thức
   secrets <set|list|delete> [key]              Quản lý vault mã hóa credentials
+  context                                      In JSON ngữ cảnh khởi động gọn cho Agent
+  agent-check [--json|--report|--strict]       Preflight các cổng trước khi phân tích
+  eval-routes [--check|--json]                 Kiểm tra golden set và scorecard route LLM
   mcp                                          Chạy MCP server (stdio) - agent "Product OS"
 
 Global: --root <dir> đặt ở bất kỳ đâu (hoặc env PRODUCT_OS_ROOT).

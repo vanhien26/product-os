@@ -1,6 +1,6 @@
 # API SETUP GUIDE - PRODUCT_OS
 
-> Version: 1.0 | Vai trò: Hướng dẫn cài đặt credentials cho từng API mà
+> Version: 1.0 | Cập nhật: 2026-12-01 | Vai trò: Hướng dẫn cài đặt credentials cho từng API mà
 > product_os sử dụng. Bổ sung cho `ONBOARDING.md` (quy trình tổng thể) -
 > file này là chi tiết kỹ thuật per-API.
 >

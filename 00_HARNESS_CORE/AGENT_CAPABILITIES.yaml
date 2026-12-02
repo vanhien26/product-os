@@ -84,3 +84,149 @@ capabilities:
       - Route phải tồn tại trong 00_HARNESS_CORE/model_routing.yaml
       - Credentials chỉ qua env vars, không hardcode
       - Kiểm tra eval_status của route trước khi dùng cho deliverable
+
+  # --- Bootstrap & Agent Gates ---
+  agent_check:
+    purpose: Preflight các cổng chặn trước khi phân tích hoặc gọi LLM
+    entrypoint: scripts/agent_check.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+    output_contract:
+      - ready
+      - analysis_allowed
+      - llm_allowed
+      - gates
+
+  init_project:
+    purpose: Intake tương tác, điền Project Manifest và cấu hình nguồn dữ liệu
+    entrypoint: scripts/init_project.py
+    read_only: false
+    requires_approval: true
+    external_write: false
+    verification:
+      - Không ghi đè config.yaml khi người dùng chưa xác nhận
+      - Không lưu credential dạng plaintext
+
+  check_project_state:
+    purpose: Phân biệt template và instance đã instantiate
+    entrypoint: scripts/check_project_state.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+    output_contract:
+      - exit_code
+
+  probe_host_repo:
+    purpose: Đọc cấu trúc codebase đích để gợi ý domain pack và nguồn dữ liệu
+    entrypoint: scripts/probe_host_repo.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+
+  check_secrets_leak:
+    purpose: Chặn plaintext token, private key và credential trong repo
+    entrypoint: scripts/check_secrets_leak.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+
+  test_data_pipeline:
+    purpose: Regression test data pipeline, không gọi API và không ghi DB thật
+    entrypoint: scripts/test_data_pipeline.py
+    read_only: false
+    requires_approval: false
+    external_write: false
+
+  # --- Web Audit & Reporting ---
+  scan_web:
+    purpose: Technical audit website công khai, xuất scan JSON và review Markdown
+    entrypoint: scripts/scan_web.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+    sources:
+      - reports/web_scan.json
+      - reports/web_scan.md
+
+  build_web_review:
+    purpose: Tổng hợp scan và GSC thành review theo technical, content, E-E-A-T, CRO
+    entrypoint: scripts/build_web_review.py
+    read_only: false
+    requires_approval: false
+    external_write: false
+    sources:
+      - reports/web_scan.json
+    output_contract:
+      - reports/web_review.md
+
+  check_cwv:
+    purpose: Audit Core Web Vitals qua PageSpeed Insights API
+    entrypoint: scripts/check_cwv.py
+    read_only: false
+    requires_approval: false
+    external_write: false
+    verification:
+      - Cần PSI_API_KEY cho field data
+      - Ngưỡng LCP/INP/CLS theo Search Essentials
+
+  build_dashboard:
+    purpose: Sinh dashboard HTML self-contained từ Data Mart
+    entrypoint: scripts/build_dashboard.py
+    read_only: false
+    requires_approval: false
+    external_write: false
+    output_contract:
+      - dashboard.html
+
+  workflow:
+    purpose: Tạo first report guidance và scan action queue từ kết quả audit
+    entrypoint: scripts/workflow.py
+    read_only: false
+    requires_approval: false
+    external_write: false
+    sources:
+      - reports/web_scan.json
+
+  # --- Model Evaluation ---
+  eval_routes:
+    purpose: Kiểm tra golden eval set và scorecard trước khi promote route LLM
+    entrypoint: scripts/eval_routes.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+    sources:
+      - 07_ANALYTICS/eval/golden_tasks.yaml
+      - 07_ANALYTICS/eval/scorecard.yaml
+    output_contract:
+      - per_route
+      - passed_routes
+      - errors
+
+  # --- Contract Integrity ---
+  check_contracts:
+    purpose: Kiểm tra toàn vẹn agent contracts - pending routes, capability coverage, approval rights, contract eval set, routing index paths
+    entrypoint: scripts/check_contracts.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+    sources:
+      - 00_HARNESS_CORE/AGENT_CAPABILITIES.yaml
+      - 00_HARNESS_CORE/AGENT_SAFETY_CONTRACT.yaml
+      - 00_HARNESS_CORE/model_routing.yaml
+      - 00_HARNESS_CORE/FAST_ROUTING_INDEX.md
+      - 07_ANALYTICS/eval/contract_tasks.yaml
+    output_contract:
+      - errors
+      - warnings
+
+  # --- Operating Loop ---
+  loop:
+    purpose: Chạy một chu kỳ Loop gồm ingest, audit, knowledge check và dashboard
+    entrypoint: scripts/loop.py
+    read_only: false
+    requires_approval: true
+    external_write: false
+    verification:
+      - Chỉ chạy ingest khi nguồn dữ liệu đã cấu hình
+      - Không ghi đè dataset khi đang ở chế độ sample

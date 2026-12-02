@@ -612,7 +612,22 @@ def scan(start_url, max_pages=30, fetcher=fetch):
             "scope": "HTML và HTTP công khai; không đo Core Web Vitals, JavaScript, đăng nhập hoặc dữ liệu GA4/GSC"}
 
 
-def markdown_report(result):
+def diff_scans(prev, curr):
+    if not isinstance(prev, dict) or not isinstance(curr, dict):
+        return None
+    prev_keys = {(i.get("code"), i.get("url")): i for i in prev.get("issues", [])}
+    curr_keys = {(i.get("code"), i.get("url")): i for i in curr.get("issues", [])}
+    new_issues = [curr_keys[k] for k in curr_keys if k not in prev_keys]
+    resolved_issues = [prev_keys[k] for k in prev_keys if k not in curr_keys]
+    return {
+        "prev_scanned_at": prev.get("scanned_at"),
+        "pages_delta": curr.get("pages_scanned", 0) - prev.get("pages_scanned", 0),
+        "new_issues": new_issues,
+        "resolved_issues": resolved_issues,
+    }
+
+
+def markdown_report(result, diff=None):
     lines = ["# Báo cáo technical audit website", "", f"- Website: {result['website_url']}",
              f"- Thời điểm UTC: {result['scanned_at']}",
              f"- Trang đã quét: {result['pages_scanned']}/{result['max_pages']}",
@@ -623,8 +638,22 @@ def markdown_report(result):
              "## Review SEO/GEO tiếp theo", "",
              "Đối chiếu các phát hiện với `packs/web-analytics/seo_geo_review.md`.",
              "Cần dữ liệu GSC/GA4 và review nội dung để xác định intent, tác động chuyển đổi và mức ưu tiên sửa.",
-             "JSON-LD hợp lệ không bảo đảm rich result hoặc AI citation.", "",
-             "## GEO signals", ""]
+             "JSON-LD hợp lệ không bảo đảm rich result hoặc AI citation.", ""]
+    if diff:
+        lines += [
+            "## Biến động so với lần quét trước", "",
+            f"- Lần quét trước (UTC): {diff.get('prev_scanned_at') or '-'}",
+            f"- Chênh lệch số trang quét: {diff['pages_delta']:+d}",
+            f"- Lỗi mới phát sinh: {len(diff['new_issues'])}",
+            f"- Lỗi đã khắc phục: {len(diff['resolved_issues'])}", "",
+        ]
+        for i in diff["new_issues"][:10]:
+            lines.append(f"  - [MỚI] `{i['code']}` tại {i['url']}")
+        for i in diff["resolved_issues"][:10]:
+            lines.append(f"  - [ĐÃ XỬ LÝ] `{i['code']}` tại {i['url']}")
+        if diff["new_issues"] or diff["resolved_issues"]:
+            lines.append("")
+    lines += ["## GEO signals", ""]
     geo = result.get("geo") or {}
     llms = geo.get("llms_txt") or {}
     lines.append(f"- `/llms.txt`: HTTP {llms.get('status', 'không kiểm tra được')}")
@@ -662,8 +691,19 @@ def main():
         return 1
     output = ROOT / "reports"
     output.mkdir(exist_ok=True)
-    (output / "web_scan.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (output / "web_scan.md").write_text(markdown_report(result), encoding="utf-8")
+    scan_json_path = output / "web_scan.json"
+    prev_data = None
+    if scan_json_path.is_file():
+        try:
+            prev_data = json.loads(scan_json_path.read_text(encoding="utf-8"))
+            (output / "web_scan_prev.json").write_text(
+                json.dumps(prev_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+        except Exception:
+            prev_data = None
+    diff = diff_scans(prev_data, result)
+    scan_json_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (output / "web_scan.md").write_text(markdown_report(result, diff=diff), encoding="utf-8")
     from build_web_review import build_review, gsc_by_page
     gsc, gap = gsc_by_page()
     (output / "web_review.md").write_text(build_review(result, gsc, gap), encoding="utf-8")

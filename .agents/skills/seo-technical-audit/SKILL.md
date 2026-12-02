@@ -29,7 +29,7 @@ Mọi phát hiện phải kèm URL, bằng chứng tái hiện được, và cá
 ./.venv/bin/python scripts/scan_web.py --url <URL> --max-pages 30
 # hoặc product-os scan --url <URL>
 ```
-Output: `reports/web_scan.json` (machine) + `reports/web_scan.md` + `reports/web_web_review.md`.
+Output: `reports/web_scan.json` (machine) + `reports/web_scan.md` + `reports/web_review.md`.
 
 ### Bước 2 - Đọc findings theo nhóm
 | Nhóm code | Ý nghĩa | Hành động |
@@ -64,7 +64,7 @@ URL 0 traffic trước URL đang có demand.
 
 ### Bước 5 - Kết luận
 Mỗi vấn đề: URL + bằng chứng + nguyên nhân (đã xác nhận/giả thuyết) +
-phạm vi sửa (1 trang/template/toàn site) + cách verify. Tối đa 3 ưu tiên đầu.
+phạm vi sửa (1 trang/template/toàn Website) + cách verify. Tối đa 3 ưu tiên đầu.
 Ghi quyết định vào decision log nếu có mục tiêu đo được.
 
 ## 4. OUTPUT

@@ -32,10 +32,19 @@ dashboard.html
 
 # Báo cáo scan theo từng dự án
 reports/web_scan.json
+reports/web_scan_prev.json
 reports/web_scan.md
 reports/web_review.md
 reports/cwv.json
 reports/cwv.md
 
+# File env & nháp intake cục bộ (không commit)
+.env
+.env.*
+.intake_draft.json
+
 # Knowledge graph cục bộ của /graphify (tùy chọn, không commit)
 graphify-out/
+
+# Instance data per-project (không commit)
+08_DECISION_LOG/initiatives.json

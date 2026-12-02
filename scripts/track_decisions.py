@@ -146,6 +146,50 @@ def list_decisions() -> None:
     print("=" * 112 + "\n")
 
 
+METRIC_SQL_PRESETS = {
+    "end_to_end_cvr_pct": (
+        "SELECT 100.0 * SUM(step_4_value_events) / NULLIF(SUM(step_1_visits), 0) "
+        "FROM fact_funnel_daily WHERE date >= date('now', '-14 days')"
+    ),
+    "organic_clicks": (
+        "SELECT SUM(clicks) FROM fact_search_daily WHERE date >= date('now', '-14 days')"
+    ),
+    "organic_ctr_pct": (
+        "SELECT 100.0 * SUM(clicks) / NULLIF(SUM(impressions), 0) "
+        "FROM fact_search_daily WHERE date >= date('now', '-14 days')"
+    ),
+    "commerce_revenue": (
+        "SELECT SUM(revenue) FROM fact_commerce_daily WHERE date >= date('now', '-14 days')"
+    ),
+    "blended_roas": (
+        "SELECT (SELECT COALESCE(SUM(revenue), 0) FROM fact_commerce_daily WHERE date >= date('now', '-14 days')) "
+        "/ NULLIF((SELECT SUM(spend) FROM fact_ads_daily WHERE date >= date('now', '-14 days')), 0)"
+    ),
+}
+
+
+def close_decision(decision_id: int, actual_val: float) -> None:
+    conn = get_connection()
+    init_decision_table(conn)
+    row = conn.execute(
+        "SELECT id, decision_name, target_val, metric_direction FROM decision_audit_trail WHERE id = ?",
+        (decision_id,),
+    ).fetchone()
+    if not row:
+        print(f"[!] Không tìm thấy quyết định #{decision_id}.")
+        conn.close()
+        return
+    direction = row["metric_direction"] or "higher"
+    new_status = "ACHIEVED" if is_achieved(actual_val, row["target_val"], direction) else "MISSED"
+    with conn:
+        conn.execute(
+            "UPDATE decision_audit_trail SET actual_val = ?, status = ? WHERE id = ?",
+            (actual_val, new_status, decision_id),
+        )
+    conn.close()
+    print(f"[OK] Đã đóng quyết định #{decision_id} ({row['decision_name']}): actual={actual_val} -> {new_status}")
+
+
 def audit_closed_loop() -> None:
     conn = get_connection()
     init_decision_table(conn)
@@ -153,7 +197,7 @@ def audit_closed_loop() -> None:
     cur.execute("""
         SELECT id, metric_name, metric_sql, baseline_val, target_val,
                metric_direction, review_date, status
-        FROM decision_audit_trail WHERE status = 'IN_PROGRESS' AND metric_sql != '';
+        FROM decision_audit_trail WHERE status = 'IN_PROGRESS';
     """)
     rows = cur.fetchall()
 
@@ -162,9 +206,12 @@ def audit_closed_loop() -> None:
     no_data = 0
 
     for r in rows:
+        sql = (r["metric_sql"] or "").strip() or METRIC_SQL_PRESETS.get(r["metric_name"], "")
+        if not sql:
+            continue
         actual = None
         try:
-            res = cur.execute(r["metric_sql"]).fetchone()
+            res = cur.execute(sql).fetchone()
             if res and res[0] is not None:
                 actual = float(res[0])
         except sqlite3.Error as e:
@@ -213,14 +260,22 @@ def main():
                         help="Chiều tốt: higher (cao hơn tốt) hoặc lower (thấp hơn tốt)")
     parser.add_argument("--days", type=int, default=14, help="Số ngày hẹn đối soát")
     parser.add_argument("--notes", type=str, default="", help="Ghi chú bối cảnh quyết định")
+    parser.add_argument("--close", type=int, help="ID quyết định cần đóng thủ công")
+    parser.add_argument("--actual", type=float, help="Giá trị thực tế khi dùng --close")
     args = parser.parse_args()
 
     if args.add:
         if not args.metric:
             print("[!] Cần --metric khi --add.")
             sys.exit(1)
+        sql = args.metric_sql or METRIC_SQL_PRESETS.get(args.metric, "")
         add_decision(args.domain, args.add, args.metric, args.baseline, args.target,
-                     args.metric_sql, args.days, args.notes, args.direction)
+                     sql, args.days, args.notes, args.direction)
+    elif args.close is not None:
+        if args.actual is None:
+            print("[!] Cần --actual <số> khi dùng --close.")
+            sys.exit(1)
+        close_decision(args.close, args.actual)
     elif args.audit:
         audit_closed_loop()
     else:

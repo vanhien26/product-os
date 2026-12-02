@@ -28,6 +28,8 @@ import os
 import sqlite3
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -126,14 +128,32 @@ def evaluate_signals() -> list:
         except (ValueError, OSError):
             pass
 
-    # 5. Knowledge freshness stale (đọc summary json nếu có)
-    fresh_json = REPO_ROOT / "reports" / "knowledge_freshness.json"
+    # 5. Knowledge freshness: stale/unknown/missing đều là tín hiệu quay lại Scan
+    fresh_json = REPO_ROOT / "00_HARNESS_CORE" / "knowledge_freshness.json"
+    if not fresh_json.exists():
+        fresh_json = REPO_ROOT / "reports" / "knowledge_freshness.json"
     if fresh_json.exists():
         try:
             s = (json.loads(fresh_json.read_text(encoding="utf-8"))
                  .get("summary") or {})
-            if s.get("stale_count"):
-                signals.append(f"{s['stale_count']} knowledge source STALE - review/re-ingest")
+            stale = int(s.get("stale_count", 0) or 0)
+            unknown = int(s.get("unknown_count", 0) or 0)
+            missing = int(s.get("missing_count", 0) or 0)
+            future = int(s.get("future_count", 0) or 0)
+            parts = []
+            if stale:
+                parts.append(f"{stale} STALE")
+            if unknown:
+                parts.append(f"{unknown} UNKNOWN")
+            if missing:
+                parts.append(f"{missing} MISSING")
+            if future:
+                parts.append(f"{future} FUTURE_DATE")
+            if parts:
+                signals.append(
+                    "Knowledge freshness: " + ", ".join(parts)
+                    + " - review registry và re-ingest trước khi kết luận"
+                )
         except (ValueError, OSError):
             pass
 
@@ -189,6 +209,77 @@ def evaluate_ads_signals(conn: sqlite3.Connection, benchmarks_path: Path) -> lis
     return signals
 
 
+def send_webhook_alert(signals: list[str], webhook_url: str) -> bool:
+    if not signals or not webhook_url:
+        return False
+    if not webhook_url.startswith(("https://", "http://")):
+        print("[LOOP] Webhook URL không hợp lệ (cần http:// hoặc https://).")
+        return False
+    top = signals[:5]
+    summary = "\n".join(f"- {s}" for s in top)
+    if len(signals) > 5:
+        summary += f"\n... và {len(signals) - 5} tín hiệu khác."
+    text = f"[Product OS Loop] Phát hiện {len(signals)} tín hiệu cần chú ý:\n{summary}"
+    payload = json.dumps({
+        "text": text,
+        "content": text,
+        "count": len(signals),
+        "signals": top,
+        "timestamp": datetime.now().isoformat(timespec="seconds"),
+    }, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        webhook_url,
+        data=payload,
+        headers={"Content-Type": "application/json", "User-Agent": "ProductOS-Loop/1.0"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            ok = 200 <= resp.status < 300
+            print(f"[LOOP] Đã gửi webhook alert (HTTP {resp.status}).")
+            return ok
+    except (urllib.error.URLError, TimeoutError) as exc:
+        print(f"[LOOP] Gửi webhook thất bại: {exc}")
+        return False
+
+
+def print_schedule_config() -> None:
+    cron_daily = (
+        f"0 8 * * * cd {REPO_ROOT} && {PY} scripts/loop.py "
+        f"--ingest --audit --dashboard --notify-webhook >> {REPO_ROOT}/loop.log 2>&1"
+    )
+    cron_weekly = (
+        f"30 8 * * 1 cd {REPO_ROOT} && {PY} scripts/loop.py "
+        f"--inspect 50 --knowledge --dashboard --notify-webhook >> {REPO_ROOT}/loop.log 2>&1"
+    )
+    print("# --- Cron (Linux / macOS): chạy `crontab -e` rồi dán 2 dòng dưới ---")
+    print(cron_daily)
+    print(cron_weekly)
+    print("\n# --- macOS launchd (lưu vào ~/Library/LaunchAgents/com.productos.loop.plist) ---")
+    plist = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.productos.loop</string>
+  <key>WorkingDirectory</key><string>{REPO_ROOT}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{PY}</string>
+    <string>scripts/loop.py</string>
+    <string>--ingest</string>
+    <string>--audit</string>
+    <string>--dashboard</string>
+    <string>--notify-webhook</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>{REPO_ROOT}/loop.log</string>
+  <key>StandardErrorPath</key><string>{REPO_ROOT}/loop.log</string>
+</dict>
+</plist>"""
+    print(plist)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Chạy 1 chu kỳ Operating Loop (pha 3)")
     ap.add_argument("--ingest", action="store_true", help="Ingest GA4+GSC theo credentials")
@@ -200,7 +291,17 @@ def main() -> int:
     ap.add_argument("--dashboard", action="store_true", help="Rebuild dashboard.html")
     ap.add_argument("--all", action="store_true", help="Mọi bước (trừ cwv)")
     ap.add_argument("--strict", action="store_true", help="Exit 1 nếu có tín hiệu WARN")
+    ap.add_argument("--notify-webhook", action="store_true",
+                    help="Gửi cảnh báo khi có tín hiệu xấu qua URL trong env")
+    ap.add_argument("--webhook-env", default="PRODUCT_OS_WEBHOOK_URL",
+                    help="Tên biến môi trường chứa webhook URL (mặc định PRODUCT_OS_WEBHOOK_URL)")
+    ap.add_argument("--print-schedule", action="store_true",
+                    help="In cấu hình cron và macOS launchd sẵn đường dẫn repo")
     args = ap.parse_args()
+
+    if args.print_schedule:
+        print_schedule_config()
+        return 0
 
     do_all = args.all
     steps = []
@@ -266,6 +367,12 @@ def main() -> int:
     if signals:
         print("\n[i] Tín hiệu trên nghĩa là cần quay lại pha Scan & Action:")
         print("    scan / cwv / review-web / decide --add / ingest lại nguồn lỗi.")
+        if args.notify_webhook:
+            webhook_url = os.environ.get(args.webhook_env, "").strip()
+            if webhook_url:
+                send_webhook_alert(signals, webhook_url)
+            else:
+                print(f"[LOOP] Bỏ qua webhook: chưa đặt biến môi trường {args.webhook_env}.")
 
     print("\n[LOOP] Kết quả bước:",
           ", ".join(f"{k}={'OK' if v else 'FAIL'}" for k, v in results.items()))

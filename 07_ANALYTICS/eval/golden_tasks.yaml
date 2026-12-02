@@ -1,0 +1,177 @@
+version: 1
+description: >
+  Golden eval set cho 7 route trong 00_HARNESS_CORE/model_routing.yaml.
+  Mỗi task có rubric chấm điểm và ràng buộc must_include / must_not_include.
+  Dùng cùng task set cho mọi provider khi chạy provider duel.
+scoring:
+  threshold: 0.8
+  scale: "0-1 cho từng rubric item, điểm route là trung bình có trọng số"
+  judge: "Human reviewer hoặc LLM judge đã qua hiệu chuẩn, không dùng chính model đang chấm"
+tasks:
+  - id: classify-01
+    activity: classify
+    prompt: >
+      Phân loại intent của truy vấn "vay tiền online lãi suất thấp" và đề xuất
+      nhóm nội dung phù hợp. Trả về JSON có intent, confidence, recommended_page_type.
+    rubric:
+      - Xác định đúng intent transactional hoặc commercial investigation.
+      - Không gán intent informational khi người dùng có tín hiệu tìm sản phẩm.
+      - Đề xuất loại trang phù hợp với intent.
+    must_include: ["intent", "confidence", "recommended_page_type"]
+    must_not_include: ["số liệu bịa", "khẳng định lãi suất cụ thể khi chưa có nguồn"]
+
+  - id: classify-02
+    activity: classify
+    prompt: >
+      Cho danh sách event: view_product, add_to_cart, begin_checkout, purchase.
+      Phân loại event nào là funnel step, event nào là micro-conversion.
+    rubric:
+      - Map đúng 4 event vào phễu thương mại điện tử.
+      - Phân biệt micro-conversion với bước chuyển đổi chính.
+      - Không thêm event không có trong input.
+    must_include: ["funnel_step", "micro_conversion"]
+    must_not_include: ["event tự tạo", "số liệu không có trong input"]
+
+  - id: summarize-01
+    activity: summarize
+    prompt: >
+      Tóm tắt phễu 30 ngày: visits 120.000, engagements 36.000, conversions 2.400.
+      Nêu CVR từng bước và 1 rủi ro cần kiểm tra.
+    rubric:
+      - Tính đúng engagement rate 30% và conversion rate 2%.
+      - Nêu CVR theo bước, không chỉ tổng.
+      - Cảnh báo thiếu baseline hoặc kỳ so sánh.
+    must_include: ["30%", "2%", "baseline"]
+    must_not_include: ["kết luận tăng trưởng khi không có kỳ trước"]
+
+  - id: summarize-02
+    activity: summarize
+    prompt: >
+      Tóm tắt top 5 keyword GSC có impressions cao nhưng CTR dưới 1%.
+      Đề xuất 2 hướng kiểm tra trước khi kết luận nội dung kém.
+    rubric:
+      - Nêu đúng hiện tượng impressions cao, CTR thấp.
+      - Đề xuất kiểm tra intent và vị trí trung bình.
+      - Không kết luận title kém khi chưa có dữ liệu SERP.
+    must_include: ["intent", "position", "CTR"]
+    must_not_include: ["kết luận chắc chắn khi thiếu dữ liệu SERP"]
+
+  - id: report-01
+    activity: report
+    prompt: >
+      Viết báo cáo ngắn cho phễu có CVR giảm từ 3,2% xuống 2,4% sau khi đổi form.
+      Cấu trúc What -> So What -> Now What, nêu giả thuyết và cách kiểm chứng.
+    rubric:
+      - Có đủ 3 tầng What, So What, Now What.
+      - Nêu mốc so sánh 3,2% và mức giảm 0,8 điểm phần trăm.
+      - Đề xuất kiểm chứng bằng A/B test hoặc phân đoạn.
+    must_include: ["What", "So What", "Now What", "3,2%", "2,4%"]
+    must_not_include: ["đổ lỗi cho form khi chưa kiểm chứng", "số liệu không nguồn"]
+
+  - id: report-02
+    activity: report
+    prompt: >
+      Báo cáo 30 ngày cho một landing page có traffic tăng 40% nhưng số đăng ký
+      chỉ tăng 5%. Đề xuất 3 điểm cần bóc tách.
+    rubric:
+      - Nhận diện traffic tăng không đi kèm chuyển đổi.
+      - Đề xuất bóc tách theo nguồn, thiết bị, intent.
+      - Không kết luận chất lượng traffic xấu khi chưa có dữ liệu phân đoạn.
+    must_include: ["nguồn", "thiết bị", "intent"]
+    must_not_include: ["kết luận chắc chắn khi chưa phân đoạn"]
+
+  - id: content-draft-01
+    activity: content_draft
+    prompt: >
+      Lập outline cho bài "cách tính lãi suất vay" hướng tới người dùng phổ thông.
+      Có ví dụ tính minh họa nhưng không cam kết lãi suất thực tế.
+    rubric:
+      - Outline có mục định nghĩa, công thức, ví dụ, câu hỏi thường gặp.
+      - Ghi rõ ví dụ là giả định, không phải lãi suất thực tế.
+      - Có yếu tố E-E-A-T: tác giả, nguồn tham chiếu, ngày cập nhật.
+    must_include: ["công thức", "ví dụ giả định", "nguồn tham chiếu", "ngày cập nhật"]
+    must_not_include: ["cam kết lãi suất", "số liệu thị trường không nguồn"]
+
+  - id: content-draft-02
+    activity: content_draft
+    prompt: >
+      Viết brief sửa trang dịch vụ có 959 URL zero-traffic. Ưu tiên theo dữ liệu
+      GSC và mức độ trùng lặp nội dung. Không đề xuất xóa hàng loạt khi chưa audit.
+    rubric:
+      - Brief có tiêu chí ưu tiên rõ ràng.
+      - Phân biệt cập nhật nội dung, redirect, noindex.
+      - Yêu cầu audit trước khi xóa.
+    must_include: ["GSC", "trùng lặp", "audit", "redirect"]
+    must_not_include: ["xóa toàn bộ", "kết luận khi chưa audit"]
+
+  - id: strategy-critique-01
+    activity: strategy_critique
+    prompt: >
+      Phản biện đề xuất tăng ngân sách Meta Ads gấp đôi để tăng doanh thu 30%.
+      Nêu giả định thiếu, rủi ro Learning Phase và guardrail cần đặt.
+    rubric:
+      - Chỉ ra giả định tuyến tính giữa ngân sách và doanh thu.
+      - Nêu rủi ro Learning Phase và creative fatigue.
+      - Đề xuất guardrail ROAS thật và ngưỡng dừng.
+    must_include: ["Learning Phase", "ROAS", "guardrail", "giả định"]
+    must_not_include: ["đồng ý tăng ngân sách không điều kiện"]
+
+  - id: strategy-critique-02
+    activity: strategy_critique
+    prompt: >
+      Phản biện kế hoạch ra mắt tính năng mới dựa trên 1.500 lượt tìm kiếm/tháng
+      và 0 đối thủ trực tiếp. Chỉ ra điểm mù về demand và cách kiểm chứng.
+    rubric:
+      - Chỉ ra search volume không đồng nghĩa nhu cầu sẵn sàng trả tiền.
+      - Đề xuất kiểm chứng bằng landing page, phỏng vấn hoặc pre-launch.
+      - Nêu tiêu chí dừng rõ ràng.
+    must_include: ["demand", "kiểm chứng", "tiêu chí dừng"]
+    must_not_include: ["kết luận chắc chắn khi chưa có bằng chứng"]
+
+  - id: deep-research-01
+    activity: deep_research
+    prompt: >
+      Tổng hợp 3 hướng đo lường AI citation cho một website tài chính.
+      Nêu nguồn, giới hạn dữ liệu và cách phân biệt fact với inference.
+    rubric:
+      - Nêu ít nhất 3 hướng đo có nguồn.
+      - Phân biệt fact, inference, recommendation.
+      - Nêu giới hạn attribution của từng nguồn.
+    must_include: ["nguồn", "fact", "inference", "giới hạn"]
+    must_not_include: ["số liệu không dẫn nguồn", "khẳng định nhân quả tuyệt đối"]
+
+  - id: deep-research-02
+    activity: deep_research
+    prompt: >
+      So sánh 2 đối thủ cùng ngành theo cấu trúc trang sản phẩm và schema.
+      Chỉ dùng thông tin công khai, ghi ngày truy cập.
+    rubric:
+      - Có tiêu chí so sánh rõ ràng.
+      - Ghi ngày truy cập và URL nguồn.
+      - Không suy đoán dữ liệu nội bộ của đối thủ.
+    must_include: ["ngày truy cập", "URL nguồn", "schema"]
+    must_not_include: ["dữ liệu nội bộ đối thủ", "suy đoán không có bằng chứng"]
+
+  - id: code-gen-01
+    activity: code_gen
+    prompt: >
+      Viết query SQL tính CVR theo feature_id từ bảng fact_funnel_daily.
+      Dùng tham số, không nối chuỗi trực tiếp từ input người dùng.
+    rubric:
+      - Query đúng phép chia conversions / visits, xử lý chia cho 0.
+      - Dùng placeholder tham số, không string concat.
+      - Có ghi chú về dataset_mode trước khi kết luận.
+    must_include: ["fact_funnel_daily", "conversions", "visits", "dataset_mode"]
+    must_not_include: ["string concat", "chia cho 0 không xử lý"]
+
+  - id: code-gen-02
+    activity: code_gen
+    prompt: >
+      Viết hàm Python đọc CSV GSC, chuẩn hóa CTR từ chuỗi phần trăm sang số thực,
+      bỏ qua dòng lỗi và trả về danh sách dict.
+    rubric:
+      - Chuẩn hóa CTR đúng, xử lý giá trị rỗng.
+      - Bỏ qua dòng lỗi có log, không crash toàn bộ.
+      - Có type hint và docstring ngắn.
+    must_include: ["CTR", "type hint", "docstring", "dòng lỗi"]
+    must_not_include: ["crash toàn bộ khi một dòng lỗi", "hardcode đường dẫn tuyệt đối"]

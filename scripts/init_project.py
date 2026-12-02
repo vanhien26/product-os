@@ -12,7 +12,9 @@ Nguyên tắc bảo mật:
   - Giá trị nhạy cảm (property ID, site URL) là config, không phải secret.
 
 Usage:
-    ./.venv/bin/python scripts/init_project.py            # interactive
+    ./.venv/bin/python scripts/init_project.py            # interactive đầy đủ
+    ./.venv/bin/python scripts/init_project.py --quick    # nhanh: 5 câu cốt lõi + scan ngay
+    ./.venv/bin/python scripts/init_project.py --reconfigure  # sửa lại config đã điền
     ./.venv/bin/python scripts/init_project.py --yes      # dùng default/enter cho mọi câu
 """
 
@@ -121,198 +123,266 @@ def seed_dim_features(db_path: Path, raw_features: str, project_name: str) -> in
     return inserted
 
 
+def _probe_defaults() -> dict:
+    """Quét nhanh repo chủ (nếu có) để gợi ý mặc định cho intake."""
+    try:
+        import probe_host_repo
+        target = probe_host_repo.default_target()
+        if target == REPO_ROOT:
+            return {}
+        res = probe_host_repo.probe_repo(target, max_files=150)
+        sdks = set((res.get("analytics") or {}).get("sdks", {}).keys())
+        rec = (res.get("recommendation") or {}).get("recommended_pack", "")
+        return {"sdks": sdks, "recommended_pack": rec, "target": str(target)}
+    except Exception:
+        return {}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Product OS project intake")
     parser.add_argument("--yes", action="store_true", help="Dùng giá trị mặc định cho mọi câu hỏi")
+    parser.add_argument("--quick", action="store_true", help="Chế độ nhanh: chỉ hỏi 5 thông tin cốt lõi")
+    parser.add_argument("--reconfigure", action="store_true", help="Cập nhật lại config.yaml đã điền")
     parser.add_argument("--skip-scan", action="store_true", help="Không scan website sau intake")
     args = parser.parse_args()
     global AUTO
     AUTO = args.yes
 
+    if not CONFIG_PATH.is_file():
+        print(f"[!] Không thấy {CONFIG_PATH}")
+        return 1
+
+    text = CONFIG_PATH.read_text(encoding="utf-8")
+    already_filled = "{{" not in text
+    if already_filled and not args.reconfigure:
+        print(f"[i] {CONFIG_PATH.relative_to(REPO_ROOT)} đã được điền trước đó.")
+        print("    -> Chạy kèm --reconfigure để cập nhật lại (sẽ backup -> config.yaml.bak),")
+        print("       hoặc sửa trực tiếp trong config.yaml.")
+        return 0
+
+    probe = {} if AUTO else _probe_defaults()
+    detected_sdks = probe.get("sdks", set())
+
     print("=" * 72)
-    print(" PRODUCT OS - PROJECT INTAKE")
-    print(" Trả lời đủ các mục để hệ thống sẵn sàng vận hành.")
+    print(" PRODUCT OS - PROJECT INTAKE" + (" (QUICK)" if args.quick else ""))
+    if probe:
+        print(f" Đã nhận diện repo chủ ({probe['target']}): SDK={', '.join(sorted(detected_sdks)) or 'chưa thấy'}")
     print(" Credentials: chỉ cung cấp ĐƯỜNG DẪN file, không dán nội dung.")
     print("=" * 72)
 
     # ---------- 1. PROJECT INFORMATION ----------
-    print("\n[1/7] THÔNG TIN DỰ ÁN")
+    print("\n[1/2] THÔNG TIN CỐT LÕI")
     name = ask("Tên dự án", "[Ten du an]", required=True)
     domain = ask("Domain nghiệp vụ", "[domain-nghiep-vu]", required=True)
     website_url = ask("URL website công khai (https://...)", "",
                       required=not args.skip_scan and not AUTO)
-    desc = ask("Mô tả ngắn", "[Mo ta du an]")
-    owner = ask("Owner / người phụ trách", "[Ten / vai tro]")
 
-    # ---------- 2. NORTH STAR & FUNNEL ----------
-    print("\n[2/7] NORTH STAR & PHỄU CHUYỂN ĐỔI")
-    ns_name = ask("North Star Metric (tên chỉ số)", "[Ten chi so muc tieu]")
-    ns_target = ask_int("Target cuối kỳ (số)", 0)
-    ns_baseline = ask_int("Baseline hiện tại (số)", 0)
+    desc = f"Product OS cho {name}"
+    owner = "[Owner]"
+    ns_name, ns_target, ns_baseline = "Conversions", 0, 0
+    f1, f2, f3, f4 = "Luot truy cap", "Tuong tac sau", "Chuyen doi chinh", "Phat sinh gia tri"
+    sd_keywords, features_raw = "", ""
+    ga4_mid, ga4_tz, ga4_cur, ga4_cred, ga4_sa = "", "Asia/Ho_Chi_Minh", "VND", "", ""
+    gsc_cred, gsc_sa = "", ""
+    gtm_enabled = "gtm" in detected_sdks
+    gtm_id, gtm_export = "", ""
+    ai_visibility_goal = False
+    bing_enabled, bing_site, bing_verified, bing_ai_export = False, "", False, ""
+    clarity_enabled = "clarity" in detected_sdks
+    clarity_project, clarity_ai_verified = "", False
+    meta_ads_enabled = "meta_pixel" in detected_sdks
+    meta_ad_account_id, meta_ads_access_mode = "", "read_only"
+    backend_type, mcp_enabled, mcp_server, mcp_cred_env = "none", False, "", ""
+    ga4_backfill, gsc_backfill, ingest_cadence, report_cadence = 30, 90, "daily", "weekly"
+    domain_pack = probe.get("recommended_pack") or "packs/web-analytics"
 
-    print("  Định nghĩa 4 bước funnel (tên hiển thị, có thể sửa sau trong config.yaml):")
-    f1 = ask("  Bước 1 - Lượt tiếp cận", "Luot truy cap")
-    f2 = ask("  Bước 2 - Tương tác", "Tuong tac sau")
-    f3 = ask("  Bước 3 - Chuyển đổi", "Chuyen doi chinh")
-    f4 = ask("  Bước 4 - Giá trị", "Phat sinh gia tri")
+    print("\n[2/2] DỮ LIỆU ĐO LƯỜNG CƠ BẢN (để trống nếu chưa có)")
+    ga4_prop = ask("GA4 Property ID (số, bỏ trống nếu chưa dùng)", "")
+    ga4_enabled = bool(ga4_prop) or ("ga4" in detected_sdks)
 
-    print("  Từ khóa seed cho dim_search_demand (ngoài số liệu GSC tự nhiên):")
-    sd_keywords = ask("  Danh sách keyword mục tiêu, phân cách bởi dấu phẩy (để trống nếu chưa có)", "")
-    features_raw = ask("  Các tính năng/luồng chính cần theo dõi, phân cách dấu phẩy (để trống = core_funnel)", "")
+    gsc_site = ask("GSC site URL (sc-domain:... hoặc https://..., bỏ trống nếu chưa dùng)", "")
+    gsc_enabled = bool(gsc_site)
+    gsc_ptype = "domain" if gsc_site.startswith("sc-domain:") else "url_prefix"
 
-    # ---------- 3. GOOGLE SERVICES ----------
-    print("\n[3/7] GOOGLE SERVICES (GA4 / GSC / GTM)")
-    ga4_enabled = ask_yn("Dự án có dùng GA4?", True)
-    ga4_prop = ask("  GA4 Property ID (số)", "") if ga4_enabled else ""
-    ga4_mid = ask("  GA4 Measurement ID (G-XXXXXXX, lấy trong GA4 > Data Streams)", "") if ga4_enabled else ""
-    ga4_tz = ask("  GA4 timezone của property (vd: Asia/Saigon, Asia/Ho_Chi_Minh)", "") if ga4_enabled else ""
-    ga4_cur = ask("  GA4 currency của property (vd: VND, USD, EUR)", "VND") if ga4_enabled else ""
-    ga4_cred = check_file("  Đường dẫn service account JSON cho GA4", "GA4_CREDENTIALS_PATH") if ga4_enabled else ""
-    ga4_sa = ask("  Email service account GA4 (dạng xxx@yyy.iam.gserviceaccount.com, để trống nếu chưa có)", "") if ga4_enabled else ""
+    configure_advanced = False if args.quick else ask_yn(
+        "Cấu hình thêm mục nâng cao (North Star, 4 bước phễu, GTM, Meta Ads, AI Citation, Backend MCP)?", False
+    )
 
-    gsc_enabled = ask_yn("Dự án có dùng GSC (Search Console)?", True)
-    gsc_site = ask("  GSC site URL (sc-domain:... hoặc https://...)", "") if gsc_enabled else ""
-    # Suy ra property_type từ site_url, cho phép sửa
-    gsc_ptype_default = "domain" if gsc_site.startswith("sc-domain:") else "url_prefix"
-    gsc_ptype = ask(f"  GSC property type ({gsc_ptype_default})", gsc_ptype_default) if gsc_enabled else ""
-    gsc_cred = check_file("  Đường dẫn service account JSON cho GSC", "GSC_CREDENTIALS_PATH") if gsc_enabled else ""
-    gsc_sa = ask("  Email service account GSC (dạng xxx@yyy.iam.gserviceaccount.com, để trống nếu chưa có)", "") if gsc_enabled else ""
+    if configure_advanced:
+        desc = ask("Mô tả ngắn", desc)
+        owner = ask("Owner / người phụ trách", owner)
+        ns_name = ask("North Star Metric (chỉ số mục tiêu chính)", ns_name)
+        ns_target = ask_int("Target cuối kỳ (số)", 0)
+        ns_baseline = ask_int("Baseline hiện tại (số)", 0)
 
-    gtm_enabled = ask_yn("Dự án có dùng GTM?", True)
-    gtm_id = ask("  GTM Container ID (GTM-XXXXXX)", "") if gtm_enabled else ""
-    gtm_export = ""
-    if gtm_enabled:
-        gtm_export = ask("  Đường dẫn file container export JSON (để trống nếu chưa export; để NGOÀI repo)", "")
+        print("  4 bước funnel:")
+        f1 = ask("  Bước 1 - Lượt tiếp cận", f1)
+        f2 = ask("  Bước 2 - Tương tác", f2)
+        f3 = ask("  Bước 3 - Chuyển đổi", f3)
+        f4 = ask("  Bước 4 - Giá trị", f4)
 
-    ai_visibility_goal = ask_yn("  GEO/AI citation là mục tiêu đo lường của dự án?", False)
-    print("  AI citations (ghi nhận nguồn và trạng thái; không chặn onboarding):")
-    bing_enabled = ask_yn("  Có Bing Webmaster Tools?", False)
-    bing_site = ask("    Site URL trong Bing Webmaster Tools", "") if bing_enabled else ""
-    bing_verified = ask_yn("    Site đã được xác minh?", False) if bing_enabled else False
-    bing_ai_export = ask("    Đường dẫn file xuất AI Performance (để trống nếu chưa có)", "") if bing_enabled else ""
-    clarity_enabled = ask_yn("  Có Microsoft Clarity?", False)
-    clarity_project = ask("    Clarity project ID", "") if clarity_enabled else ""
-    clarity_ai_verified = ask_yn("    Domain AI Visibility đã được xác minh?", False) if clarity_enabled else False
+        sd_keywords = ask("  Từ khóa mục tiêu (phân cách dấu phẩy, tùy chọn)", "")
+        features_raw = ask("  Tính năng chính theo dõi (phân cách dấu phẩy, tùy chọn)", "")
 
-    meta_ads_enabled = ask_yn("  Có chạy Meta Ads (Facebook/Instagram Ads)?", False)
-    meta_ad_account_id = ask("    Meta Ad Account ID (vd: act_123456789)", "") if meta_ads_enabled else ""
-    meta_ads_access_mode = ask("    Chế độ truy cập Meta Ads (read_only | read_write_paused)", "read_only") if meta_ads_enabled else "read_only"
+        if ga4_enabled:
+            ga4_mid = ask("  GA4 Measurement ID (G-XXXXXXX)", "")
+            ga4_tz = ask("  GA4 timezone", ga4_tz)
+            ga4_cur = ask("  GA4 currency", ga4_cur)
+            ga4_cred = check_file("  Đường dẫn service account JSON GA4", "GA4_CREDENTIALS_PATH")
+            ga4_sa = ask("  Email service account GA4", "")
 
-    # ---------- 4. BACKEND / CMS QUA MCP ----------
-    print("\n[4/7] BACKEND / CMS (truy cập qua MCP)")
-    backend_type = ask(
-        "  Backend/CMS của dự án (none | wordpress | woocommerce | strapi | haravan | sapo | custom)",
-        "none")
-    mcp_enabled = backend_type.strip().lower() not in ("", "none", "không", "ko")
-    mcp_server = ""
-    mcp_cred_env = ""
-    if mcp_enabled:
-        mcp_server = ask("  MCP server (command hoặc URL, vd: npx @scope/server hoặc https://...)", "")
-        mcp_cred_env = ask("  Tên env var chứa credentials (vd: HARAVAN_ACCESS_TOKEN)", "")
-        print("    -> Agent sẽ hỏi đường dẫn/cấu hình chi tiết của MCP server ở Bước onboarding tiếp theo.")
+        if gsc_enabled:
+            gsc_ptype = ask(f"  GSC property type ({gsc_ptype})", gsc_ptype)
+            gsc_cred = check_file("  Đường dẫn service account JSON GSC", "GSC_CREDENTIALS_PATH")
+            gsc_sa = ask("  Email service account GSC", "")
 
-    # ---------- 5. PIPELINE INGEST ----------
-    print("\n[5/7] PIPELINE INGEST")
-    ga4_backfill = ask_int("  GA4 backfill days (lịch sử nạp lần đầu)", 30)
-    gsc_backfill = ask_int("  GSC backfill days (lịch sử nạp lần đầu)", 90)
-    ingest_cadence = ask("  Nhịp ingest định kỳ (daily | weekly | manual)", "daily")
-    report_cadence = ask("  Nhịp báo cáo (weekly | monthly | on_demand)", "weekly")
+        gtm_enabled = ask_yn("  Dùng GTM?", gtm_enabled)
+        if gtm_enabled:
+            gtm_id = ask("  GTM Container ID (GTM-XXXXXX)", "")
+            gtm_export = ask("  Đường dẫn GTM export JSON (NGOÀI repo)", "")
 
-    # ---------- 6. DOMAIN PACK ----------
-    print("\n[6/7] DOMAIN PACK")
-    is_web = ask_yn("Đây có phải dự án web dùng GA4/GSC/GTM?", True)
-    if is_web:
-        domain_pack = "packs/web-analytics"
-        print(f"    -> Dùng pack baseline: {domain_pack}")
-    else:
-        domain_pack = ask("Đường dẫn domain pack (để trống nếu chưa có)", "")
-        print("    -> Tạo pack sau bằng: cp -r _template_pack packs/<ten>")
+        ai_visibility_goal = ask_yn("  Theo dõi GEO / AI citation?", False)
+        bing_enabled = ask_yn("  Có Bing Webmaster Tools?", False)
+        if bing_enabled:
+            bing_site = ask("    Site URL trong Bing", "")
+            bing_verified = ask_yn("    Site đã xác minh?", False)
+            bing_ai_export = ask("    Đường dẫn file AI Performance", "")
+        clarity_enabled = ask_yn("  Có Microsoft Clarity?", clarity_enabled)
+        if clarity_enabled:
+            clarity_project = ask("    Clarity project ID", "")
+            clarity_ai_verified = ask_yn("    Domain AI Visibility đã xác minh?", False)
 
-    # ---------- 5. GHI CONFIG (token replacement, giữ nguyên comments) ----------
-    print("\n[7/7] GHI CẤU HÌNH")
+        meta_ads_enabled = ask_yn("  Có chạy Meta Ads?", meta_ads_enabled)
+        if meta_ads_enabled:
+            meta_ad_account_id = ask("    Meta Ad Account ID (vd: act_123456789)", "")
+            meta_ads_access_mode = ask("    Chế độ (read_only | read_write_paused)", "read_only")
 
-    if not CONFIG_PATH.is_file():
-        print(f"[!] Không thấy {CONFIG_PATH}")
-        sys.exit(1)
+        backend_type = ask(
+            "  Backend/CMS (none | wordpress | woocommerce | strapi | haravan | sapo | custom)",
+            "none")
+        mcp_enabled = backend_type.strip().lower() not in ("", "none", "không", "ko")
+        if mcp_enabled:
+            mcp_server = ask("  MCP server (command hoặc URL)", "")
+            mcp_cred_env = ask("  Tên env var credentials MCP", "")
 
-    text = CONFIG_PATH.read_text(encoding="utf-8")
-    if "{{" not in text:
+        ga4_backfill = ask_int("  GA4 backfill days", 30)
+        gsc_backfill = ask_int("  GSC backfill days", 90)
+        ingest_cadence = ask("  Nhịp ingest (daily | weekly | manual)", "daily")
+        report_cadence = ask("  Nhịp báo cáo (weekly | monthly | on_demand)", "weekly")
+
+        if not ask_yn("Dùng domain pack web mặc định (packs/web-analytics)?", True):
+            domain_pack = ask("Đường dẫn domain pack (để trống nếu chưa có)", "")
+
+    # ---------- GHI CONFIG (token replacement hoặc reconfigure) ----------
+    print("\n[*] Đang ghi cấu hình...")
+
+    if already_filled and args.reconfigure:
         backup = CONFIG_PATH.with_suffix(".yaml.bak")
         shutil.copy2(CONFIG_PATH, backup)
-        print(f"    -> Config đã được điền trước đó. Backup -> {backup.name}")
-        print("    -> Điền lại thủ công hoặc khôi phục token từ git.")
-        sys.exit(0)
+        print(f"    -> Đã backup config cũ -> {backup.name}")
+        cfg = yaml.safe_load(text) or {}
+        cfg.setdefault("project", {}).update({
+            "name": name, "domain": domain, "website_url": website_url,
+            "description": desc, "owner": owner,
+        })
+        cfg["domain_pack"] = domain_pack or ""
+        cfg.setdefault("metrics", {}).setdefault("north_star", {}).update({
+            "name": ns_name, "target_annual": ns_target, "current_baseline": ns_baseline,
+        })
+        ds = cfg.setdefault("data_sources", {})
+        ds.setdefault("ga4", {}).update({
+            "enabled": ga4_enabled, "property_id": ga4_prop, "measurement_id": ga4_mid,
+            "timezone": ga4_tz, "currency": ga4_cur, "service_account_email": ga4_sa,
+        })
+        ds.setdefault("gsc", {}).update({
+            "enabled": gsc_enabled, "site_url": gsc_site, "property_type": gsc_ptype,
+            "service_account_email": gsc_sa,
+        })
+        ds.setdefault("meta_ads", {}).update({
+            "enabled": meta_ads_enabled, "ad_account_id": meta_ad_account_id,
+            "access_mode": meta_ads_access_mode,
+        })
+        ds.setdefault("mcp", {}).update({
+            "enabled": mcp_enabled, "backend_type": backend_type,
+            "server": mcp_server, "credentials_env": mcp_cred_env,
+        })
+        CONFIG_PATH.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        print(f"[+] Đã cập nhật {CONFIG_PATH.relative_to(REPO_ROOT)} (YAML hợp lệ)")
 
-    # Token string -> giá trị hiển thị (giữ trong ngoặc kép)
-    str_tokens = {
-        "PROJECT_NAME": name,
-        "PROJECT_DOMAIN": domain,
-        "WEBSITE_URL": website_url,
-        "PROJECT_DESCRIPTION": desc,
-        "PROJECT_OWNER": owner,
-        "DOMAIN_PACK": domain_pack or "",
-        "NORTH_STAR_NAME": ns_name,
-        "SECONDARY_METRIC_1": "[Chỉ số phụ 1 - điền sau]",
-        "SECONDARY_METRIC_2": "[Chỉ số phụ 2 - điền sau]",
-        "FUNNEL_STAGE_1": f1,
-        "FUNNEL_STAGE_2": f2,
-        "FUNNEL_STAGE_3": f3,
-        "FUNNEL_STAGE_4": f4,
-        "GA4_PROPERTY_ID": ga4_prop,
-        "GA4_MEASUREMENT_ID": ga4_mid,
-        "GA4_TIMEZONE": ga4_tz,
-        "GA4_CURRENCY": ga4_cur,
-        "GA4_SA_EMAIL": ga4_sa,
-        "GSC_SA_EMAIL": gsc_sa,
-        "GSC_SITE_URL": gsc_site,
-        "GSC_PROPERTY_TYPE": gsc_ptype,
-        "GTM_CONTAINER_ID": gtm_id,
-        "GTM_EXPORT_PATH": gtm_export,
-        "BING_SITE_URL": bing_site,
-        "BING_AI_EXPORT_PATH": bing_ai_export,
-        "CLARITY_PROJECT_ID": clarity_project,
-        "META_AD_ACCOUNT_ID": meta_ad_account_id,
-        "META_ADS_ACCESS_MODE": meta_ads_access_mode,
-        "SEARCH_DEMAND_KEYWORDS": sd_keywords,
-        "BACKEND_TYPE": backend_type,
-        "MCP_SERVER": mcp_server,
-        "MCP_CREDENTIALS_ENV": mcp_cred_env,
-    }
-    # Token số/bool -> thay cả cụm "..." thành giá trị trần để ra đúng kiểu YAML
-    raw_tokens = {
-        "NORTH_STAR_TARGET": str(ns_target),
-        "NORTH_STAR_BASELINE": str(ns_baseline),
-        "GA4_BACKFILL_DAYS": str(ga4_backfill),
-        "GSC_BACKFILL_DAYS": str(gsc_backfill),
-        "GA4_ENABLED": "true" if ga4_enabled else "false",
-        "GA4_INGEST_METHOD": "api" if ga4_enabled else "none",
-        "GSC_ENABLED": "true" if gsc_enabled else "false",
-        "GSC_INGEST_METHOD": "api" if gsc_enabled else "none",
-        "GTM_ENABLED": "true" if gtm_enabled else "false",
-        "BING_ENABLED": "true" if bing_enabled else "false",
-        "BING_SITE_VERIFIED": "true" if bing_verified else "false",
-        "CLARITY_ENABLED": "true" if clarity_enabled else "false",
-        "CLARITY_AI_VERIFIED": "true" if clarity_ai_verified else "false",
-        "META_ADS_ENABLED": "true" if meta_ads_enabled else "false",
-        "AI_VISIBILITY_GOAL_ENABLED": "true" if ai_visibility_goal else "false",
-        "MCP_ENABLED": "true" if mcp_enabled else "false",
-        "INGEST_CADENCE": ingest_cadence,
-        "REPORT_CADENCE": report_cadence,
-    }
+    if already_filled and args.reconfigure:
+        # Đã ghi config qua yaml.safe_dump ở trên
+        pass
+    else:
+        # Token string -> giá trị hiển thị (giữ trong ngoặc kép)
+        str_tokens = {
+            "PROJECT_NAME": name,
+            "PROJECT_DOMAIN": domain,
+            "WEBSITE_URL": website_url,
+            "PROJECT_DESCRIPTION": desc,
+            "PROJECT_OWNER": owner,
+            "DOMAIN_PACK": domain_pack or "",
+            "NORTH_STAR_NAME": ns_name,
+            "SECONDARY_METRIC_1": "[Chỉ số phụ 1 - điền sau]",
+            "SECONDARY_METRIC_2": "[Chỉ số phụ 2 - điền sau]",
+            "FUNNEL_STAGE_1": f1,
+            "FUNNEL_STAGE_2": f2,
+            "FUNNEL_STAGE_3": f3,
+            "FUNNEL_STAGE_4": f4,
+            "GA4_PROPERTY_ID": ga4_prop,
+            "GA4_MEASUREMENT_ID": ga4_mid,
+            "GA4_TIMEZONE": ga4_tz,
+            "GA4_CURRENCY": ga4_cur,
+            "GA4_SA_EMAIL": ga4_sa,
+            "GSC_SA_EMAIL": gsc_sa,
+            "GSC_SITE_URL": gsc_site,
+            "GSC_PROPERTY_TYPE": gsc_ptype,
+            "GTM_CONTAINER_ID": gtm_id,
+            "GTM_EXPORT_PATH": gtm_export,
+            "BING_SITE_URL": bing_site,
+            "BING_AI_EXPORT_PATH": bing_ai_export,
+            "CLARITY_PROJECT_ID": clarity_project,
+            "META_AD_ACCOUNT_ID": meta_ad_account_id,
+            "META_ADS_ACCESS_MODE": meta_ads_access_mode,
+            "SEARCH_DEMAND_KEYWORDS": sd_keywords,
+            "BACKEND_TYPE": backend_type,
+            "MCP_SERVER": mcp_server,
+            "MCP_CREDENTIALS_ENV": mcp_cred_env,
+        }
+        # Token số/bool -> thay cả cụm "..." thành giá trị trần để ra đúng kiểu YAML
+        raw_tokens = {
+            "NORTH_STAR_TARGET": str(ns_target),
+            "NORTH_STAR_BASELINE": str(ns_baseline),
+            "GA4_BACKFILL_DAYS": str(ga4_backfill),
+            "GSC_BACKFILL_DAYS": str(gsc_backfill),
+            "GA4_ENABLED": "true" if ga4_enabled else "false",
+            "GA4_INGEST_METHOD": "api" if ga4_enabled else "none",
+            "GSC_ENABLED": "true" if gsc_enabled else "false",
+            "GSC_INGEST_METHOD": "api" if gsc_enabled else "none",
+            "GTM_ENABLED": "true" if gtm_enabled else "false",
+            "BING_ENABLED": "true" if bing_enabled else "false",
+            "BING_SITE_VERIFIED": "true" if bing_verified else "false",
+            "CLARITY_ENABLED": "true" if clarity_enabled else "false",
+            "CLARITY_AI_VERIFIED": "true" if clarity_ai_verified else "false",
+            "META_ADS_ENABLED": "true" if meta_ads_enabled else "false",
+            "AI_VISIBILITY_GOAL_ENABLED": "true" if ai_visibility_goal else "false",
+            "MCP_ENABLED": "true" if mcp_enabled else "false",
+            "INGEST_CADENCE": ingest_cadence,
+            "REPORT_CADENCE": report_cadence,
+        }
 
-    for token, val in str_tokens.items():
-        text = text.replace(f'"{{{{{token}}}}}"', json.dumps(val, ensure_ascii=False))
-    for token, val in raw_tokens.items():
-        text = text.replace(f'"{{{{{token}}}}}"', val)
+        for token, val in str_tokens.items():
+            text = text.replace(f'"{{{{{token}}}}}"', json.dumps(val, ensure_ascii=False))
+        for token, val in raw_tokens.items():
+            text = text.replace(f'"{{{{{token}}}}}"', val)
 
-    # Nếu nguồn nào tắt, điền method none cho nhất quán
-    try:
-        yaml.safe_load(text)
-        CONFIG_PATH.write_text(text, encoding="utf-8")
-        print(f"[+] Đã ghi {CONFIG_PATH.relative_to(REPO_ROOT)} (YAML hợp lệ)")
-    except yaml.YAMLError as e:
-        print(f"[!] YAML sau khi điền có lỗi: {e}")
-        sys.exit(1)
+        # Nếu nguồn nào tắt, điền method none cho nhất quán
+        try:
+            yaml.safe_load(text)
+            CONFIG_PATH.write_text(text, encoding="utf-8")
+            print(f"[+] Đã ghi {CONFIG_PATH.relative_to(REPO_ROOT)} (YAML hợp lệ)")
+        except yaml.YAMLError as e:
+            print(f"[!] YAML sau khi điền có lỗi: {e}")
+            sys.exit(1)
 
     db_path = REPO_ROOT / "07_ANALYTICS" / "data" / "analytics.sqlite"
     seeded = seed_dim_features(db_path, features_raw, name)
@@ -339,7 +409,9 @@ def main() -> int:
     print(f" {step}. Điền packs/web-analytics/ga4_event_map.yaml (event GA4 -> funnel)")
     step += 1
     if creds:
-        print(f" {step}. Export credentials trong shell trước khi ingest:")
+        print(f" {step}. Lưu credentials bền vững (khuyến nghị dùng vault mã hóa):")
+        print("      product-os secrets set GA4_CREDENTIALS_PATH   # hoặc GSC_CREDENTIALS_PATH / META_ACCESS_TOKEN")
+        print("      Hoặc export tạm trên shell:")
         for c in creds:
             print(f"      {c}")
         step += 1

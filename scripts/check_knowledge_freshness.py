@@ -34,6 +34,12 @@ def parse_date_str(val: str | None) -> date | None:
             return date(int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3)))
         except ValueError:
             return None
+    m_month = re.match(r"^(\d{4})-(\d{2})$", val)
+    if m_month:
+        try:
+            return date(int(m_month.group(1)), int(m_month.group(2)), 1)
+        except ValueError:
+            return None
     m_vn = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})", val)
     if m_vn:
         try:
@@ -44,29 +50,48 @@ def parse_date_str(val: str | None) -> date | None:
 
 
 def extract_sqlite_metadata(file_path: Path) -> tuple[date | None, str | None, str]:
-    """Tìm max(date) trên mọi bảng fact_* có cột date."""
+    """Tìm max(date) trên mọi bảng có cột date; fallback sang meta.last_ingest_at."""
     try:
         uri = f"file:{file_path.resolve()}?mode=ro"
         conn = sqlite3.connect(uri, uri=True)
         cursor = conn.cursor()
         tables = [r[0] for r in cursor.execute(
             "SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+        # Cột thời gian chấp nhận: date, *_date, *_at, day, timestamp
+        time_col_re = re.compile(r"^(date|day|timestamp|.+_date|.+_at)$")
         best: tuple[date, str] | None = None
         for table in tables:
             cols = [c[1] for c in cursor.execute(f"PRAGMA table_info({table})").fetchall()]
-            if "date" not in cols:
-                continue
-            try:
-                row = cursor.execute(f"SELECT MAX(date) FROM {table}").fetchone()
-            except sqlite3.Error:
-                continue
-            if row and row[0]:
-                d = parse_date_str(str(row[0]))
-                if d and (best is None or d > best[0]):
-                    best = (d, f"sqlite:{table}.date")
-        conn.close()
+            date_cols = [c for c in cols if time_col_re.match(c)]
+            for col in date_cols:
+                try:
+                    row = cursor.execute(
+                        f"SELECT MAX({col}) FROM {table}").fetchone()
+                except sqlite3.Error:
+                    continue
+                if row and row[0]:
+                    d = parse_date_str(str(row[0]))
+                    if d and (best is None or d > best[0]):
+                        best = (d, f"sqlite:{table}.{col}")
         if best:
+            conn.close()
             return best[0], f"Kỳ dữ liệu mới nhất {best[0].isoformat()}", best[1]
+
+        meta: dict[str, str] = {}
+        if "meta" in tables:
+            try:
+                meta = dict(cursor.execute("SELECT key, value FROM meta").fetchall())
+            except sqlite3.Error:
+                meta = {}
+        conn.close()
+        mode = str(meta.get("dataset_mode", "")).lower()
+        if mode == "empty":
+            return None, "Dataset empty, chưa có kỳ dữ liệu", "sqlite:meta:empty"
+        for key in ("last_ingest_at", "initialized_at"):
+            d = parse_date_str(str(meta.get(key) or ""))
+            if d:
+                label = "lần ingest gần nhất" if key == "last_ingest_at" else "lần khởi tạo"
+                return d, f"Meta {label} {d.isoformat()}", f"sqlite:meta:{key}"
     except Exception:
         pass
     return None, None, "sqlite:unresolved"
@@ -103,8 +128,12 @@ def extract_json_metadata(file_path: Path) -> tuple[date | None, str | None, str
 def extract_markdown_metadata(file_path: Path) -> tuple[date | None, str | None, str]:
     try:
         content = file_path.read_text(encoding="utf-8")
+        # Header markdown: cho phép bold/formatting quanh keyword
+        # (vd "**Cập nhật:** 2026-11-28", "Last updated: 2025-09-01")
         m_update = re.search(
-            r"\*\*(?:Cập nhật|Last updated|Updated|As of):\*\*\s*([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2})",
+            r"(?:Cập nhật|Last updated|Updated|As of|Ngày cập nhật)"
+            r"[^\d\n]{0,12}"
+            r"([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}|[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?)",
             content)
         m_period = re.search(r"\*\*(?:Kỳ dữ liệu|Kỳ báo cáo|Period|Data period):\*\*\s*([^\|\n\r]+)", content)
         if m_update:
@@ -168,7 +197,11 @@ def evaluate_freshness(entry: dict, metadata: dict[str, Any], reference_date: da
     if entry.get("status") == "historical":
         status = "historical"
     elif freshness_days is not None:
-        if data_as_of is None:
+        if metadata.get("extraction_method") == "sqlite:meta:empty":
+            status = "empty_dataset"
+            warning = (f"Nguồn '{entry['id']}' đang ở dataset_mode=empty, chưa có kỳ dữ liệu để đánh giá. "
+                       "Nạp dữ liệu thật trước khi dùng cho kết luận.")
+        elif data_as_of is None:
             status = "unknown"
             warning = (f"Nguồn '{entry['id']}' có ngưỡng {freshness_days} ngày nhưng không trích xuất được "
                        "kỳ dữ liệu (data_as_of). Cần rà soát cấu trúc tệp.")
@@ -259,6 +292,7 @@ def scan_registry_freshness(registry_path: Path, reference_date: date | None = N
         "lag_reconciled_count": sum(1 for r in results if r["status"] == "lag_reconciled"),
         "normative_count": sum(1 for r in results if r["status"] == "normative"),
         "historical_count": sum(1 for r in results if r["status"] == "historical"),
+        "empty_dataset_count": sum(1 for r in results if r["status"] == "empty_dataset"),
         "unknown_count": sum(1 for r in results if r["status"] in ("unknown", "missing_file", "future_date_anomaly")),
     }
     return {
@@ -299,7 +333,7 @@ def render_markdown(payload: dict[str, Any]) -> str:
 
     for s in [s for s in sources if s["freshness_threshold_days"] is not None]:
         badge = {"fresh": "Fresh", "lag_reconciled": "Lag", "stale": "STALE",
-                 "unknown": "Unknown"}.get(s["status"], s["status"])
+                 "unknown": "Unknown", "empty_dataset": "Empty"}.get(s["status"], s["status"])
         age_str = f"{s['age_days']} ngày" if s["age_days"] is not None else "N/A"
         lines.append(
             f"| `{s['id']}` | {s['path']} | {s['data_period']} | {s['data_as_of'] or 'N/A'} | "
@@ -327,7 +361,8 @@ def render_markdown(payload: dict[str, Any]) -> str:
         "",
         "1. Nguồn `stale`: không dùng kết luận kỳ hiện tại; ingest dữ liệu mới hoặc hạ ngưỡng.",
         "2. Nguồn `missing_file`: sửa path trong knowledge_registry.yaml hoặc xóa entry.",
-        "3. Nguồn `normative`: tài liệu quy tắc, không có kỳ dữ liệu - không cần hành động.",
+        "3. Nguồn `empty_dataset`: nạp dữ liệu thật rồi chạy lại, không kết luận từ dataset rỗng.",
+        "4. Nguồn `normative`: tài liệu quy tắc, không có kỳ dữ liệu - không cần hành động.",
         "",
     ]
     return "\n".join(lines)

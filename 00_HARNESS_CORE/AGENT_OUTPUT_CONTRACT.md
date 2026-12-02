@@ -29,6 +29,15 @@ Một câu kết luận trực diện, nêu chủ đề, hiện trạng và nguy
 
 Phải nêu rõ: phạm vi ghi, file hoặc hệ thống đích, có push bên ngoài hay không, kết quả kiểm chứng và phần chưa hoàn tất.
 
+## Quy tắc danh tính và owner
+
+Mọi tên người, team, owner, sản phẩm hoặc domain trong output phải truy vết được về một trong hai nguồn:
+
+1. Metadata trong repo: `config.yaml`, `00_HARNESS_CORE/knowledge_registry.yaml`, `08_DECISION_LOG/`, hoặc file registry tương ứng.
+2. Xác nhận trực tiếp của người dùng trong phiên hiện tại.
+
+Không suy ra từ context toàn cục, repo khác hoặc tài liệu bên ngoài. Nếu chưa xác định, ghi `chưa xác định` và hỏi người dùng, không gán đại diện. Khi metadata trong repo và context ngoài repo mâu thuẫn, ưu tiên metadata trong repo và nêu rõ điểm lệch.
+
 ## Quy tắc bằng chứng
 
 Không gộp fact và inference. Nếu số liệu mâu thuẫn, trình bày mâu thuẫn trước khi đề xuất quyết định.

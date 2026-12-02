@@ -74,7 +74,9 @@ product_os/
 │   ├── guard_vocabulary.py   # Quét từ cấm, En/Em Dash, nhãn ưu tiên viết tắt; --staged, --install-hook
 │   ├── llm_client.py         # Gọi LLM theo model_routing.yaml + fallback + usage log
 │   ├── test_data_pipeline.py # Regression test adapter/CTR/direction, không gọi API
-│   ├── verify.sh             # Smoke test toàn bộ kernel (13 checks, non-destructive)
+│   ├── agent_check.py        # Preflight 11 cổng trước khi phân tích hoặc gọi LLM
+│   ├── eval_routes.py        # Kiểm tra golden set + scorecard trước khi promote route LLM
+│   ├── verify.sh             # Smoke test toàn bộ kernel (20 checks, non-destructive)
 │   └── lib/ab_test_evaluator.py     # Z-test 2 tỷ lệ, zero-dependency
 │
 ├── _template_pack/           # DOMAIN PACK MẪU - copy thành packs/<domain>/
@@ -120,4 +122,5 @@ product_os/
 | Tri thức không stale/mâu thuẫn | `check_knowledge_freshness.py` + `check_knowledge_conflicts.py` |
 | Từ vựng & dấu gạch chuẩn | `scripts/guard_vocabulary.py --staged` |
 | Agent không vượt quyền | `AGENT_SAFETY_CONTRACT.yaml` + `AGENT_CAPABILITIES.yaml` |
-| Kernel không regression | `./scripts/verify.sh` - smoke test 13 checks sau mỗi thay đổi |
+| Kernel không regression | `./scripts/verify.sh` - smoke test 20 checks sau mỗi thay đổi |
+| Agent không phân tích khi cổng đỏ | `product-os agent-check` + `agent_preflight` qua MCP |

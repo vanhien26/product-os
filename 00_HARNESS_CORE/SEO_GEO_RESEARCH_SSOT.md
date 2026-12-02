@@ -1,6 +1,6 @@
 # SEO/GEO/AEO RESEARCH SSOT
 
-> Version: 1.0 | Cập nhật: 2026-02 | Vai trò: Single Source of Truth cho mọi quyết định
+> Version: 1.1 | Cập nhật: 2026-12-01 | Vai trò: Single Source of Truth cho mọi quyết định
 > technical SEO, GEO (Generative Engine Optimization), AEO (Answer Engine
 > Optimization) trong product_os.
 >

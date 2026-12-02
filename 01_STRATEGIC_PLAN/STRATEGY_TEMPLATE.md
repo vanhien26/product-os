@@ -1,6 +1,6 @@
 # KẾ HOẠCH CHIẾN LƯỢC & MỤC TIÊU (STRATEGY TEMPLATE)
 
-> Copy file này thành `STRATEGY_<NĂM>.md` khi instantiate cho dự án cụ thể.
+> Cập nhật: 2026-12-01 | Copy file này thành `STRATEGY_<NĂM>.md` khi instantiate cho dự án cụ thể.
 > Điền số liệu thật từ config.yaml và dữ liệu Data Mart - không để placeholder.
 
 ## 1. TẦM NHÌN & SỨ MỆNH

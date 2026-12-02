@@ -146,6 +146,48 @@ else
     bad "check_secrets_leak.py (phát hiện plaintext secret)"
 fi
 
+# 16. Agent preflight render được (không chặn verify vì template/instance khác nhau)
+if $VPY scripts/agent_check.py --report >/dev/null 2>&1; then
+    ok "agent_check.py --report"
+else
+    bad "agent_check.py --report"
+fi
+
+# 17. Entrypoint product-os cài đúng và context trả JSON có preflight
+if .venv/bin/product-os context 2>/dev/null | $VPY -c "import json,sys; d=json.load(sys.stdin); assert 'preflight' in d and 'gates' in d['preflight']" >/dev/null 2>&1; then
+    ok "product-os context + preflight"
+else
+    bad "product-os context (chưa cài editable hoặc JSON lỗi)"
+fi
+
+# 18. MCP package sẵn sàng để tích hợp agent
+if $VPY -c "import mcp" >/dev/null 2>&1; then
+    ok "import mcp"
+else
+    bad "import mcp (chạy ./setup.sh để cài dependency)"
+fi
+
+# 19. Model routing resolve được provider/model cho mọi route
+if $VPY scripts/llm_client.py --check >/dev/null 2>&1; then
+    ok "llm_client.py --check"
+else
+    bad "llm_client.py --check (route/provider/model lỗi)"
+fi
+
+# 20. Golden eval set và scorecard hợp lệ trước khi promote route
+if $VPY scripts/eval_routes.py --check >/dev/null 2>&1; then
+    ok "eval_routes.py --check"
+else
+    bad "eval_routes.py --check (golden set/scorecard lỗi)"
+fi
+
+# 21. Agent contracts toàn vẹn (pending routes, coverage, approval, eval set)
+if $VPY scripts/check_contracts.py >/dev/null 2>&1; then
+    ok "check_contracts.py"
+else
+    bad "check_contracts.py (contract violation)"
+fi
+
 echo "========================================================================"
 echo " KẾT QUẢ: $PASS PASS - $FAIL FAIL"
 echo "========================================================================"

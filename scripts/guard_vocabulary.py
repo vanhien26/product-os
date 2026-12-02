@@ -30,7 +30,6 @@ IGNORE_FILES = {
     "glossary.md",
     "guard_vocabulary.py",
     "AGENTS.md",
-    "SKILL.md",
     "knowledge_registry.yaml",
 }
 
@@ -42,7 +41,6 @@ IGNORE_DIRS = {
     "archive",
     "scratch",
     "_archive",
-    "packs",  # domain pack có glossary riêng, rule domain-specific tự quản
 }
 
 # Định nghĩa các quy tắc kiểm tra (Rules)

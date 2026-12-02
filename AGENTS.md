@@ -2,7 +2,11 @@
 
 ## 🧭 ĐỊNH TUYẾN & RANH GIỚI
 
-- **Project Manifest:** Đọc `config.yaml` trước khi phân tích - chứa tên dự án, North Star, funnel stages, data sources, domain pack.
+- **Preflight bắt buộc:** Trước khi phân tích số liệu hoặc gọi LLM, chạy `./.venv/bin/product-os agent-check` (hoặc MCP `agent_preflight()`). Đọc `analysis_allowed` và `llm_allowed`:
+  - `analysis_allowed=false`: chỉ báo cổng đỏ và `next_actions`, không truy vấn Data Mart, không kết luận kinh doanh.
+  - `llm_allowed=false`: không gọi `scripts/llm_client.py`; các phép tính deterministic (SQL, funnel, RICE) vẫn được phép nếu `analysis_allowed=true`.
+- **Project Manifest & Fast Context:** Gọi MCP tool `get_session_context()` (hoặc `PYTHONPATH=src ./.venv/bin/python -m product_os.cli context`) để nạp 1 lần trạng thái template/instance, dataset, decisions, web health và preflight; chỉ đọc toàn bộ `config.yaml` khi cần sửa chi tiết.
+- **Ranh giới context:** Không suy ra tên người, team, owner, sản phẩm hoặc domain từ `CLAUDE.md` toàn cục hay tài liệu ngoài repo. Chỉ dùng metadata trong repo hoặc xác nhận trực tiếp của người dùng; nếu chưa có, ghi `chưa xác định` và hỏi.
 - **Instantiate dự án mới:** Đọc `ONBOARDING.md` và chạy `./.venv/bin/python scripts/init_project.py` - hỏi người dùng đủ thông tin, không tự bịa giá trị.
 - **Fast Routing:** Tra `00_HARNESS_CORE/FAST_ROUTING_INDEX.md` để nạp đúng file SSOT, không đọc file lớn khi không cần.
 - **Template state:** Chạy `./.venv/bin/python scripts/check_project_state.py`. Nếu exit 2, `config.yaml` còn token `{{...}}`: dừng phân tích như dự án thật, chạy `scripts/init_project.py` hoặc xác nhận đang làm việc trên template.

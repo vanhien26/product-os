@@ -47,7 +47,7 @@ Sau `product-os scan`, đọc `reports/web_review.md` trước khi lập kế ho
 **Quy tắc chọn việc:** Đưa ra tối đa ba thay đổi đầu tiên. Mỗi thay đổi phải nêu URL hoặc nhóm trang, bằng chứng hiện trạng, điểm so sánh, tác động có thể kiểm chứng, chi phí sửa và bất định chính. GSC không có dòng cho URL chỉ là thiếu dữ liệu quan sát; không được kết luận trang không có nhu cầu. Một lần chụp SERP không phải xu hướng. Nếu thiếu dữ liệu, ưu tiên xác minh nguồn trước khi đề xuất revamp lớn.
 
 **GEO - bằng chứng mới (2025, chi tiết `00_HARNESS_CORE/SEO_GEO_RESEARCH_SSOT.md`):**
-- AI Search (ChatGPT, Perplexity, AI Overviews) thiên lệch mạnh về **earned media** - nguồn third-party uy tín - hơn brand-owned content (paper arXiv 2509.08919). Khi review topical authority hoặc đề xuất GEO, ưu tiên cả hướng off-page/review/so sánh bên thứ ba, không chỉ content trên site.
+- AI Search (ChatGPT, Perplexity, AI Overviews) thiên lệch mạnh về **earned media** - nguồn third-party uy tín - hơn brand-owned content (paper arXiv 2509.08919). Khi review topical authority hoặc đề xuất GEO, ưu tiên cả hướng off-page/review/so sánh bên thứ ba, không chỉ content trên Website.
 - AI Overviews giảm CTR nhóm informational ~34.5% (Ahrefs 300k keywords) nhưng zero-click rate không tăng theo thời gian (Semrush 200k keywords) - đánh giá tác động theo intent, không kết luận "SEO chết".
 - `llms.txt` adoption ~2.1% và chưa có tương quan với AI citation (Web Almanac 2025, SE Ranking 300k domains) - giữ severity thấp, không ưu tiên.
 - robots.txt chặn AI **search bot** (OAI-SearchBot, Claude-SearchBot, PerplexityBot) = mất AI answer visibility; chặn **training bot** (GPTBot, ClaudeBot, Google-Extended) chỉ ảnh hưởng model training - scan_web.py đã phân nhóm và gán severity khác nhau.

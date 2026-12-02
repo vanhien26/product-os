@@ -1,6 +1,6 @@
 # SỔ CÁI ƯƠM MẦM SÁNG KIẾN ĐỘT PHÁ (INCUBATOR BACKLOG SSOT)
 
-> Tài liệu này là nơi lưu trữ tập trung các ý tưởng thử nghiệm mới lạ (Incubator Ideas) do Product Lead và Trợ lý Klaus đề xuất.  
+> Cập nhật: 2026-12-01 | Tài liệu này là nơi lưu trữ tập trung các ý tưởng thử nghiệm mới lạ (Incubator Ideas) do Product Lead và Trợ lý Klaus đề xuất.  
 > Mục tiêu: Chuyển dịch các ý tưởng đột phá thành các thử nghiệm khả thi (PoC) chạy thử trong 1-2 tuần, tránh thất lạc sau các cuộc thảo luận.
 
 ---

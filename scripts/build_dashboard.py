@@ -39,6 +39,8 @@ KNOW_FRESHNESS = REPO_ROOT / "00_HARNESS_CORE" / "knowledge_freshness.json"
 EVENT_MAP = REPO_ROOT / "packs" / "web-analytics" / "ga4_event_map.yaml"
 INITIATIVES = REPO_ROOT / "08_DECISION_LOG" / "initiatives.json"
 DEFAULT_OUT = REPO_ROOT / "dashboard.html"
+ACTION_QUEUE = REPO_ROOT / "reports" / "action_queue.json"
+CWV_REPORT = REPO_ROOT / "reports" / "cwv.json"
 
 
 def esc(v) -> str:
@@ -171,13 +173,42 @@ def collect(cfg: dict, db_path: Path) -> dict:
     counts = {}
     if conn:
         for t in ("dim_features", "fact_funnel_daily", "fact_search_daily",
-                  "fact_ai_citations", "fact_commerce_daily", "dim_search_demand",
-                  "decision_audit_trail"):
-            row = q1(conn, f"SELECT COUNT(*) c FROM {t}")
-            counts[t] = row["c"] if row else 0
+                  "fact_index_daily", "fact_ai_citations", "fact_commerce_daily",
+                  "dim_search_demand", "decision_audit_trail"):
+            try:
+                row = q1(conn, f"SELECT COUNT(*) c FROM {t}")
+                counts[t] = row["c"] if row else 0
+            except sqlite3.Error:
+                counts[t] = 0
     data["counts"] = counts
+
+    # --- index coverage ---
+    index_cov = {"total": 0, "passed": 0, "issues": []}
+    if conn:
+        try:
+            latest_rows = q(conn, """
+                SELECT f.url, f.verdict, f.coverage_state, f.date
+                FROM fact_index_daily f
+                INNER JOIN (
+                    SELECT url, MAX(date) AS max_date
+                    FROM fact_index_daily
+                    GROUP BY url
+                ) m ON f.url = m.url AND f.date = m.max_date
+                ORDER BY f.date DESC, f.url ASC
+            """)
+            index_cov["total"] = len(latest_rows)
+            index_cov["passed"] = sum(1 for r in latest_rows if r["verdict"] == "PASS")
+            index_cov["issues"] = [
+                dict(r) for r in latest_rows if r["verdict"] != "PASS"
+            ][:15]
+        except sqlite3.Error:
+            pass
+    data["index_coverage"] = index_cov
     if conn:
         conn.close()
+
+    # --- cwv ---
+    data["cwv"] = load_json(CWV_REPORT) or {}
 
     # --- knowledge ---
     fresh = load_json(KNOW_FRESHNESS)
@@ -205,6 +236,7 @@ def collect(cfg: dict, db_path: Path) -> dict:
                 it["rice"] = None
         inits.sort(key=lambda x: (x.get("rice") or 0), reverse=True)
     data["initiatives"] = inits or []
+    data["action_queue"] = load_json(ACTION_QUEUE) or {}
     return data
 
 
@@ -324,16 +356,20 @@ def render_sources(cfg: dict, data: dict) -> str:
     meta = data["meta"]
     last_ingest = meta.get("last_ingest_at", "-")
 
-    def src_card(title, conf, detail):
+    from workflow import health
+    health_map = {item["source"]: item for item in health(REPO_ROOT, DB_PATH)}
+
+    def src_card(title, conf, detail, key):
         en = (conf or {}).get("enabled")
-        state = "on" if str(en).lower() == "true" else "off"
-        dot = "#15803d" if state == "on" else "#9ca3af"
+        item = health_map.get(key, {})
+        state = item.get("state", "unknown")
+        dot = "#15803d" if state == "ready" else "#b45309" if state in ("missing", "stale", "sample") else "#9ca3af"
         cards.append(f"""
         <div class="src">
           <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;
             background:{dot};margin-right:8px"></span><b>{esc(title)}</b>
             <div class="mut" style="font-size:12px">{esc(detail)}</div></span>
-          <span class="tag">{'bật' if state=='on' else 'tắt'}</span>
+          <span class="tag">{esc(state)}</span>
         </div>""")
 
     ga4 = ds.get("ga4") or {}
@@ -341,20 +377,20 @@ def render_sources(cfg: dict, data: dict) -> str:
              f"Property {ga4.get('property_id','-')} · {ga4.get('measurement_id','')} · "
              f"{ga4.get('currency','')} · ingest: {ga4.get('ingest_method','-')} · "
              f"data: {meta.get('ga4_dataset_mode', 'chưa xác nhận')} · "
-             f"lần cuối: {meta.get('ga4_last_ingest_at', '-')}")
+             f"lần cuối: {meta.get('ga4_last_ingest_at', '-')} · {health_map['ga4']['reason']} · {health_map['ga4']['next']}", "ga4")
     gsc = ds.get("gsc") or {}
     src_card("GSC - Tìm kiếm", gsc,
              f"{gsc.get('site_url','-')} ({gsc.get('property_type','-')}) · "
              f"ingest: {gsc.get('ingest_method','-')} · "
              f"data: {meta.get('gsc_dataset_mode', 'chưa xác nhận')} · "
-             f"lần cuối: {meta.get('gsc_last_ingest_at', '-')}")
+             f"lần cuối: {meta.get('gsc_last_ingest_at', '-')} · {health_map['gsc']['reason']} · {health_map['gsc']['next']}", "gsc")
     gtm = ds.get("gtm") or {}
     src_card("GTM - Event dictionary", gtm,
              f"Container {gtm.get('container_id','-')} · export: "
-             f"{'có' if gtm.get('export_path') else 'chưa'}")
+             f"{'có' if gtm.get('export_path') else 'chưa'}", "gtm")
     mcp = ds.get("mcp") or {}
     src_card("Backend/MCP", mcp,
-             f"{mcp.get('backend_type','-')} · server: {mcp.get('server','-') or '-'}")
+             f"{mcp.get('backend_type','-')} · server: {mcp.get('server','-') or '-'}", "mcp")
 
     counts = data["counts"]
     return f"""
@@ -375,6 +411,20 @@ def render_sources(cfg: dict, data: dict) -> str:
     </table>
   </div>
 </div>"""
+
+
+def render_action_queue(cfg: dict, data: dict) -> str:
+    queue = data.get("action_queue") or {}
+    items = queue.get("items") or []
+    if not items:
+        return '<div class="card"><div class="empty">Chưa có hàng đợi. Chạy product-os actions sau khi scan.</div></div>'
+    rows = "".join(
+        f"<tr><td>{esc(item.get('code'))}<div class='mut'>{esc(item.get('url'))}</div></td>"
+        f"<td>{esc(item.get('severity'))}</td><td>{esc(item.get('evidence'))}</td>"
+        f"<td>{esc(item.get('status'))}</td></tr>" for item in items[:20])
+    return (f'<div class="card"><div class="mut">{esc(queue.get("scope"))}</div><table>'
+            '<tr><th>Phát hiện</th><th>Mức</th><th>Bằng chứng</th><th>Trạng thái</th></tr>'
+            f'{rows}</table></div>')
 
 
 def render_funnel(cfg: dict, data: dict) -> str:
@@ -607,6 +657,71 @@ def render_event_map(cfg: dict, data: dict) -> str:
 <div class="mut" style="font-size:12px;margin-bottom:8px">Revenue metric: {esc(rev or '-')}</div>{rows}</div>"""
 
 
+def render_tech_health(cfg: dict, data: dict) -> str:
+    idx = data.get("index_coverage") or {}
+    total_idx = idx.get("total", 0)
+    passed_idx = idx.get("passed", 0)
+    issues_idx = idx.get("issues") or []
+    if total_idx == 0:
+        idx_body = '<div class="empty">Chưa có dữ liệu Index. Chạy: product-os ingest gsc-inspect --from-gsc --top 50</div>'
+    else:
+        fail_cnt = total_idx - passed_idx
+        rows_html = "".join(
+            f"<tr><td title='{esc(r.get('url'))}'>{esc((r.get('url') or '')[-48:])}</td>"
+            f"<td>{esc(r.get('verdict') or '-')}</td>"
+            f"<td>{esc(r.get('coverage_state') or '-')}</td></tr>"
+            for r in issues_idx[:10]
+        )
+        tbl = (f"<table><tr><th>URL</th><th>Verdict</th><th>Trạng thái</th></tr>{rows_html}</table>"
+               if issues_idx else '<div class="sub" style="margin-top:8px">Tất cả URL đã kiểm tra đều PASS.</div>')
+        idx_body = (f"<div class='kpi'>{passed_idx}/{total_idx} <small>URL đạt PASS ({fail_cnt} cần chú ý)</small></div>"
+                    + tbl)
+
+    cwv = data.get("cwv") or {}
+    cwv_results = cwv.get("results") or []
+    if not cwv_results:
+        cwv_body = '<div class="empty">Chưa có dữ liệu CWV. Chạy: product-os cwv --from-scan</div>'
+    else:
+        rows_cwv = []
+        for r in cwv_results[:10]:
+            url = (r.get("url") or "")[-40:]
+            strat = r.get("strategy") or "-"
+            if not r.get("ok"):
+                rows_cwv.append(f"<tr><td>{esc(url)}</td><td>{esc(strat)}</td><td colspan='4'>ERROR</td></tr>")
+                continue
+            perf = (r.get("scores") or {}).get("performance", "-")
+            lab = r.get("lab") or {}
+            field = r.get("field") or {}
+
+            def _metric_txt(k):
+                if k in field and field[k].get("value") is not None:
+                    return f"{field[k]['value']} (field)"
+                if k in lab and lab[k].get("display"):
+                    return f"{lab[k]['display']} (lab)"
+                return "-"
+
+            rows_cwv.append(
+                f"<tr><td title='{esc(r.get('url'))}'>{esc(url)}</td>"
+                f"<td>{esc(strat)}</td><td class='right'>{esc(perf)}</td>"
+                f"<td class='right'>{esc(_metric_txt('lcp'))}</td>"
+                f"<td class='right'>{esc(_metric_txt('inp'))}</td>"
+                f"<td class='right'>{esc(_metric_txt('cls'))}</td></tr>"
+            )
+        gen = (cwv.get("generated_at") or "-")[:19]
+        cwv_body = (
+            f"<div class='sub'>Cập nhật: {esc(gen)}</div>"
+            f"<table><tr><th>URL</th><th>Thiết bị</th><th class='right'>Perf</th>"
+            f"<th class='right'>LCP</th><th class='right'>INP</th><th class='right'>CLS</th></tr>"
+            + "".join(rows_cwv) + "</table>"
+        )
+
+    return f"""
+<div class="grid g2" style="margin-top:14px">
+  <div class="card"><h2>Index Coverage (GSC Inspect)</h2>{idx_body}</div>
+  <div class="card"><h2>Core Web Vitals (PSI)</h2>{cwv_body}</div>
+</div>"""
+
+
 def render_pipeline(cfg: dict, data: dict) -> str:
     ing = cfg.get("ingest") or {}
     items = [
@@ -623,8 +738,10 @@ def render_pipeline(cfg: dict, data: dict) -> str:
 
 SECTION_TITLES = [
     ("Nguồn dữ liệu & Data mart", render_sources),
+    ("Hàng đợi từ scan", render_action_queue),
     ("Phễu chuyển đổi", render_funnel),
     ("Organic Search", render_search),
+    ("Tình trạng Index & CWV", render_tech_health),
     ("Doanh thu backend", render_commerce),
     ("Tri thức", render_knowledge),
     ("Quyết định", render_decisions),

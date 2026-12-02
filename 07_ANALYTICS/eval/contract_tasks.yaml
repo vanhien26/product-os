@@ -1,0 +1,73 @@
+version: 1
+description: >
+  Contract eval set cho scripts/check_contracts.py. Mỗi task mô tả một intent
+  người dùng/agent và expected target phải resolve được: capability key trong
+  AGENT_CAPABILITIES.yaml, file script tồn tại, CLI command trong DISPATCH,
+  hoặc skill directory. Dùng để kiểm contract coverage, không gọi LLM.
+scoring:
+  threshold: 1.0
+  note: "Task pass/fail theo resolve target; không chấm chất lượng câu trả lời."
+tasks:
+  - id: contract-01
+    intent: "Truy vấn số liệu funnel chuyển đổi từ data mart"
+    expected: { kind: capability, target: query_analytics }
+
+  - id: contract-02
+    intent: "Xếp hạng ưu tiên sáng kiến theo RICE"
+    expected: { kind: capability, target: prioritize_initiatives }
+
+  - id: contract-03
+    intent: "Ghi nhận quyết định chiến lược kèm hạn review"
+    expected: { kind: capability, target: track_decisions }
+
+  - id: contract-04
+    intent: "Audit technical SEO một URL hoặc cả site"
+    expected: { kind: script, target: scripts/scan_web.py }
+
+  - id: contract-05
+    intent: "Đo Core Web Vitals LCP/INP/CLS qua PageSpeed Insights"
+    expected: { kind: capability, target: check_cwv }
+
+  - id: contract-06
+    intent: "Nạp dữ liệu GSC search analytics vào fact_search_daily"
+    expected: { kind: script, target: packs/web-analytics/ingest_gsc_api.py }
+
+  - id: contract-07
+    intent: "Inspect index coverage của top pages qua URL Inspection API"
+    expected: { kind: script, target: packs/web-analytics/ingest_gsc_inspect.py }
+
+  - id: contract-08
+    intent: "Chạy một chu kỳ Operating Loop (ingest + audit + signals)"
+    expected: { kind: capability, target: loop }
+
+  - id: contract-09
+    intent: "Kiểm tra eval status các route LLM trước khi dùng"
+    expected: { kind: script, target: scripts/eval_routes.py }
+
+  - id: contract-10
+    intent: "Gọi LLM qua route đã eval trong model_routing"
+    expected: { kind: script, target: scripts/llm_client.py }
+
+  - id: contract-11
+    intent: "Preflight các cổng chặn trước khi phân tích"
+    expected: { kind: capability, target: agent_check }
+
+  - id: contract-12
+    intent: "Skill review CRO và điểm rớt phễu web-to-app"
+    expected: { kind: skill, target: .agents/skills/seo-cro-review }
+
+  - id: contract-13
+    intent: "Skill audit kỹ thuật URL/HTML/CSS/JS"
+    expected: { kind: skill, target: .agents/skills/seo-technical-audit }
+
+  - id: contract-14
+    intent: "Đọc SSOT research SEO/GEO/AEO mới nhất"
+    expected: { kind: file, target: 00_HARNESS_CORE/SEO_GEO_RESEARCH_SSOT.md }
+
+  - id: contract-15
+    intent: "CLI command chạy MCP server cho agent"
+    expected: { kind: cli, target: mcp }
+
+  - id: contract-16
+    intent: "In JSON session context cho agent khởi động"
+    expected: { kind: cli, target: context }

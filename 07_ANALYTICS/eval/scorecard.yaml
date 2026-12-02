@@ -1,0 +1,49 @@
+version: 1
+description: >
+  Bảng điểm provider duel cho từng route. Chỉ route có score >= threshold và
+  tasks >= minimum_tasks mới được đặt eval_status=passed trong model_routing.yaml.
+threshold: 0.8
+minimum_tasks: 2
+routes:
+  classify:
+    score: null
+    tasks: 0
+    reviewer: ""
+    evaluated_at: ""
+    notes: "Chưa chạy provider duel"
+  summarize:
+    score: null
+    tasks: 0
+    reviewer: ""
+    evaluated_at: ""
+    notes: "Chưa chạy provider duel"
+  report:
+    score: null
+    tasks: 0
+    reviewer: ""
+    evaluated_at: ""
+    notes: "Chưa chạy provider duel"
+  content_draft:
+    score: null
+    tasks: 0
+    reviewer: ""
+    evaluated_at: ""
+    notes: "Chưa chạy provider duel"
+  strategy_critique:
+    score: null
+    tasks: 0
+    reviewer: ""
+    evaluated_at: ""
+    notes: "Chưa chạy provider duel"
+  deep_research:
+    score: null
+    tasks: 0
+    reviewer: ""
+    evaluated_at: ""
+    notes: "Chưa chạy provider duel"
+  code_gen:
+    score: null
+    tasks: 0
+    reviewer: ""
+    evaluated_at: ""
+    notes: "Chưa chạy provider duel"

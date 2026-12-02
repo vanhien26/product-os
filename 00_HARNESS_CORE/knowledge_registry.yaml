@@ -75,6 +75,53 @@ entries:
     owner: Product Lead
     used_for: [what_so_what_now_what, no_naked_numbers]
 
+  - id: operating_loop
+    path: 00_HARNESS_CORE/OPERATING_LOOP.md
+    domain: agent_governance
+    type: operating_loop
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [phase_routing, exit_criteria, loop_design]
+
+  - id: model_routing
+    path: 00_HARNESS_CORE/model_routing.yaml
+    domain: agent_governance
+    type: model_routing
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [route_selection, eval_gate, fallback_chain]
+
+  - id: fast_routing_index
+    path: 00_HARNESS_CORE/FAST_ROUTING_INDEX.md
+    domain: agent_governance
+    type: routing_index
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [file_lookup, tool_lookup, command_lookup]
+
+  - id: seo_geo_research
+    path: 00_HARNESS_CORE/SEO_GEO_RESEARCH_SSOT.md
+    domain: seo_geo
+    type: research_ssot
+    authority: primary
+    status: active
+    owner: Product Lead
+    freshness_days: 90
+    used_for: [seo_decisions, geo_measurement, ai_crawler, llms_txt]
+
+  - id: api_setup_guide
+    path: 00_HARNESS_CORE/API_SETUP_GUIDE.md
+    domain: integrations
+    type: setup_guide
+    authority: primary
+    status: active
+    owner: Product Lead
+    freshness_days: 180
+    used_for: [credentials_setup, api_scopes, quota_limits, onboarding]
+
   # --- Strategy ---
   - id: strategy_template
     path: 01_STRATEGIC_PLAN/STRATEGY_TEMPLATE.md
@@ -95,6 +142,33 @@ entries:
     owner: Product Lead
     freshness_days: 7
     used_for: [funnel_metrics, decision_audit, keyword_demand]
+
+  - id: eval_golden_set
+    path: 07_ANALYTICS/eval/golden_tasks.yaml
+    domain: agent_governance
+    type: eval_set
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [provider_duel, route_promotion, output_scoring]
+
+  - id: contract_eval_set
+    path: 07_ANALYTICS/eval/contract_tasks.yaml
+    domain: agent_contracts
+    type: eval_set
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [contract_coverage, capability_routing]
+
+  - id: eval_scorecard
+    path: 07_ANALYTICS/eval/scorecard.yaml
+    domain: agent_governance
+    type: eval_scorecard
+    authority: primary
+    status: active
+    owner: Product Lead
+    used_for: [route_promotion, eval_evidence]
 
   - id: data_dictionary
     path: 07_ANALYTICS/data_dictionary.md

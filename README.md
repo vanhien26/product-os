@@ -135,7 +135,11 @@ Google's [guidance for AI features](https://developers.google.com/search/docs/ap
 
 ## Work with an AI agent
 
-Product OS exposes 12 MCP tools for dataset checks, funnel and search queries, ad and commerce queries, decision logging, project context, and knowledge search. Configure your MCP client:
+For a first report, run `product-os first-report`. It prints the setup path and the state of each source. Run `product-os health` later to check whether each enabled source has confirmed recent data. A configured GTM or MCP connection is labelled as configured, not verified.
+
+After `product-os scan`, run `product-os actions` to create `reports/action_queue.json`. Each finding keeps its URL, evidence, suggested fix, and missing evidence. Add an owner and review date before recording a measured decision with `product-os decide --add`. Rebuilding the queue for the same website keeps the owner, review date, and status you entered. The dashboard shows up to 20 findings and source health after you rebuild it.
+
+Product OS exposes 16 MCP tools for preflight gates, dataset checks, funnel and search queries, ad and commerce queries, decision logging, project context, index coverage, web health, and knowledge search. Configure your MCP client:
 
 ```json
 {
@@ -149,7 +153,9 @@ Product OS exposes 12 MCP tools for dataset checks, funnel and search queries, a
 }
 ```
 
-The tools are `product_os_status`, `check_dataset`, `query_funnel`, `query_funnel_summary`, `query_search`, `query_commerce`, `query_ads`, `check_ads_action_guard`, `list_decisions`, `log_decision`, `get_project_profile`, and `search_knowledge`.
+The tools are `agent_preflight`, `get_session_context`, `product_os_status`, `check_dataset`, `query_funnel`, `query_funnel_summary`, `query_search`, `query_commerce`, `query_ads`, `check_ads_action_guard`, `list_decisions`, `log_decision`, `get_project_profile`, `search_knowledge`, `query_index_coverage`, and `get_web_health_summary`.
+
+Call `agent_preflight` before analysis. If it returns `analysis_allowed: false`, stop and follow `next_actions` instead of drawing conclusions from the Data Mart.
 
 ## Project rules and documentation
 

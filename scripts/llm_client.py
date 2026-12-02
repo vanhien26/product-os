@@ -44,6 +44,21 @@ def load_routing():
         return yaml.safe_load(f)
 
 
+def route_eval_status(routing, activity):
+    route = routing["routes"].get(activity) or {}
+    return str(route.get("eval_status", "pending"))
+
+
+def print_route_table(routing):
+    print(f"{'activity':24} {'eval_status':12} primary model")
+    for activity, cfg in sorted(routing["routes"].items()):
+        primary = cfg.get("primary") or {}
+        model = "?"
+        provider = routing.get("providers", {}).get(primary.get("provider"), {})
+        model = (provider.get("models") or {}).get(primary.get("model_key"), "?")
+        print(f"{activity:24} {str(cfg.get('eval_status', 'pending')):12} {primary.get('provider', '?')}/{model}")
+
+
 def resolve_route(routing, activity):
     """Trả về list candidate [{provider_cfg, model_id}] theo thứ tự fallback."""
     route = routing["routes"].get(activity)
@@ -150,20 +165,40 @@ def log_usage(routing, activity, provider, model, usage, latency):
 
 def main():
     ap = argparse.ArgumentParser(description="LLM client theo model_routing.yaml")
-    ap.add_argument("--activity", required=True, help="Route name trong model_routing.yaml")
+    ap.add_argument("--activity", default="", help="Route name trong model_routing.yaml")
     ap.add_argument("--prompt", help="User prompt (hoặc dùng --file)")
     ap.add_argument("--file", help="Đọc prompt từ file")
     ap.add_argument("--system", default="", help="System prompt")
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--max-tokens", type=int, default=2048)
     ap.add_argument("--json", action="store_true", help="Bật JSON mode (openai-style providers)")
+    ap.add_argument("--check", action="store_true", help="In bảng eval_status của route rồi thoát")
+    ap.add_argument("--allow-unevaluated", action="store_true",
+                    help="Cho phép gọi route chưa qua eval (chỉ dùng thử nghiệm)")
     args = ap.parse_args()
+
+    routing = load_routing()
+    if args.check:
+        print_route_table(routing)
+        return
+    if not args.activity:
+        sys.exit("[!] Cần --activity hoặc dùng --check để xem danh sách route")
+    if args.activity not in routing.get("routes", {}):
+        sys.exit(f"[!] Activity '{args.activity}' chưa có trong model_routing.yaml")
+
+    status = route_eval_status(routing, args.activity)
+    if status != "passed" and not args.allow_unevaluated:
+        print(f"[!] Route '{args.activity}' có eval_status={status}; chưa được dùng cho deliverable.", file=sys.stderr)
+        print("    Chạy provider duel, cập nhật eval_status=passed trong 00_HARNESS_CORE/model_routing.yaml.", file=sys.stderr)
+        print("    Chỉ thử nghiệm: thêm --allow-unevaluated.", file=sys.stderr)
+        sys.exit(2)
+    if status != "passed":
+        print(f"[!] CẢNH BÁO: route '{args.activity}' chưa qua eval, đang override để thử nghiệm.", file=sys.stderr)
 
     prompt = args.prompt or (Path(args.file).read_text(encoding="utf-8") if args.file else None)
     if not prompt:
         sys.exit("[!] Cần --prompt hoặc --file")
 
-    routing = load_routing()
     timeout = routing["default_policy"]["timeout_seconds"]
     candidates = resolve_route(routing, args.activity)
 

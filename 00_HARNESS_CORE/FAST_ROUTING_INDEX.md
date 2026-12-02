@@ -67,6 +67,60 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Review content/E-E-A-T/topical** | `.agents/skills/seo-content-review/` | Map query->intent->trang, chấm E-E-A-T, topical map, brief sửa từng trang. |
 | **Review CRO/web tactics** | `.agents/skills/seo-cro-review/` | Funnel CVR, tracking audit, thử nghiệm chuyển đổi có guardrail + decision log. |
 | **Nạp AI citation CSV** | `packs/web-analytics/ingest_ai_citations_csv.py` | CSV chuẩn hóa Bing/Clarity -> fact_ai_citations, giữ riêng source và report view. |
-| **Verify toàn bộ kernel (smoke test)** | `./scripts/verify.sh` | 13 checks non-destructive; chạy sau mọi thay đổi scripts/schema. |
+| **Kiểm tra eval route LLM** | `scripts/eval_routes.py` | Đối chiếu golden set 14 task và scorecard; chặn `eval_status=passed` khi chưa có điểm thực tế. |
+| **Kiểm tra agent contracts** | `scripts/check_contracts.py` | 5 nhóm: pending routes, capability coverage, approval rights, contract eval set (16 task), routing index paths. |
+| **Verify toàn bộ kernel (smoke test)** | `./scripts/verify.sh` | 20 checks non-destructive; chạy sau mọi thay đổi scripts/schema. |
+| **CI gate trên push/PR** | `.github/workflows/verify.yml` | Bootstrap, verify, preflight report và test contract trước khi merge. |
 | **Dashboard trực quan (static HTML)** | `scripts/build_dashboard.py` | Sinh `dashboard.html` self-contained: funnel, search, commerce, knowledge, decisions, RICE, event map, pipeline. Chạy lại sau mỗi ingest. |
-| **MCP server (agent "Product OS")** | `product-os mcp` / `src/product_os/mcp_server.py` | Stdio MCP server expose 10 tools: status, dataset check, funnel/search/commerce queries, decisions, project profile, knowledge search. |
+| **Preflight trước khi phân tích** | `product-os agent-check` / `scripts/agent_check.py` | Chạy 11 cổng: context, dataset, MCP, CLI, eval routing, freshness, capability, safety, evidence, docs, skills. `analysis_allowed=false` thì dừng, không kết luận số liệu. |
+| **MCP server (agent "Product OS")** | `product-os mcp` / `src/product_os/mcp_server.py` | Stdio MCP server expose 16 tools, xem bảng MCP bên dưới. |
+
+## MCP tools (16)
+
+| Tool | Mục đích |
+|---|---|
+| `agent_preflight` | Chạy toàn bộ cổng chặn và trả `ready`, `analysis_allowed`, `llm_allowed`, `gates`. Gọi trước mọi phân tích. |
+| `get_session_context` | Gói ngữ cảnh khởi động 1 lần gọi: template/instance, dataset, decisions, web health, preflight. |
+| `product_os_status` | Tổng quan nhanh: project, dataset mode, số dòng các bảng, ingest gần nhất. |
+| `check_dataset` | Sức khỏe dataset: mode (empty/sample/real), độ mới ingest, cảnh báo. |
+| `query_funnel` | Số liệu funnel theo ngày. `feature_id` để trống = tất cả features. |
+| `query_funnel_summary` | Tổng hợp funnel per feature: visits -> engagements -> conversions -> value + CVR. |
+| `query_search` | Top keywords GSC theo impressions: clicks, impressions, ctr, position trung bình. |
+| `query_commerce` | Doanh thu backend theo source (woocommerce/haravan/sapo...) để đối soát GA4. |
+| `query_ads` | Chi tiêu Meta Ads theo campaign và đối soát True Blended ROAS với backend. |
+| `check_ads_action_guard` | Chốt chặn bắt buộc trước khi thực thi hành động Meta Ads qua MCP. |
+| `list_decisions` | Decision audit trail. Lọc theo `IN_PROGRESS`, `ACHIEVED`, `MISSED` hoặc tất cả. |
+| `log_decision` | Ghi quyết định mới vào decision audit trail (closed-loop). |
+| `get_project_profile` | Project profile non-secret: tên, domain, owner, North Star, funnel stages. |
+| `search_knowledge` | Tìm keyword trong các file knowledge đã đăng ký (registry paths). |
+| `query_index_coverage` | Tổng quan Index Coverage mới nhất từ `fact_index_daily`. |
+| `get_web_health_summary` | Tóm tắt `reports/web_scan.json` và `reports/cwv.json`. |
+
+## CLI commands (24)
+
+| Lệnh | Mục đích |
+|---|---|
+| `product-os init` | Clone template thành workspace mới. |
+| `product-os setup` | Tạo `.venv`, cài package, init Data Mart. |
+| `product-os probe` | Đọc codebase đích, gợi ý domain pack. |
+| `product-os intake` | Intake tương tác, điền Project Manifest. |
+| `product-os scan` | Technical audit website công khai. |
+| `product-os cwv` | Audit Core Web Vitals qua PSI API. |
+| `product-os loop` | Chạy một chu kỳ Operating Loop. |
+| `product-os review-web` | Tổng hợp scan và GSC thành review. |
+| `product-os ingest` | Nạp GA4/GSC/GTM/Meta Ads/commerce vào Data Mart. |
+| `product-os dashboard` | Sinh dashboard HTML self-contained. |
+| `product-os query` | Truy vấn funnel, search, commerce, ads. |
+| `product-os decide` | Ghi và đối soát quyết định. |
+| `product-os prioritize` | Chấm điểm RICE cho sáng kiến. |
+| `product-os verify` | Chạy smoke test toàn kernel. |
+| `product-os doctor` | Chẩn đoán workspace và nguồn dữ liệu. |
+| `product-os first-report` | Sinh hướng dẫn báo cáo đầu tiên và action queue. |
+| `product-os health` | Kiểm tra sức khỏe nguồn dữ liệu. |
+| `product-os actions` | Xem scan action queue. |
+| `product-os knowledge-check` | Kiểm tra freshness và conflict của kho tri thức. |
+| `product-os secrets` | Quản lý secret vault cục bộ. |
+| `product-os context` | In JSON ngữ cảnh khởi động gọn, gồm preflight. |
+| `product-os agent-check` | Preflight các cổng trước khi phân tích hoặc gọi LLM. |
+| `product-os eval-routes` | Kiểm tra golden set và scorecard route LLM. |
+| `product-os mcp` | Chạy MCP server stdio. |

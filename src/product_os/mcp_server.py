@@ -15,6 +15,10 @@ Tools:
   log_decision           - ghi quyết định mới vào decision_audit_trail
   get_project_profile    - config non-secret (project, funnel, sources)
   search_knowledge       - tìm trong các file knowledge đã đăng ký
+  query_index_coverage   - index coverage mới nhất từ GSC URL Inspection
+  get_web_health_summary - tóm tắt web scan và Core Web Vitals
+  get_session_context    - context khởi động gọn, gồm preflight
+  agent_preflight        - các cổng chặn trước khi phân tích hoặc gọi LLM
 """
 
 import json
@@ -43,7 +47,8 @@ INSTRUCTIONS = (
     "Dùng các tool product_os_* để đọc funnel GA4, search GSC, commerce backend, "
     "dataset health, decision log và knowledge base của workspace hiện tại. "
     "Luôn check_dataset trước khi kết luận số liệu; dataset_mode='sample' "
-    "nghĩa là dữ liệu giả lập, cấm dùng cho quyết định kinh doanh."
+    "nghĩa là dữ liệu giả lập, cấm dùng cho quyết định kinh doanh. "
+    "Gọi agent_preflight trước khi phân tích; nếu analysis_allowed=false thì dừng."
 )
 
 mcp = FastMCP("Product OS", instructions=INSTRUCTIONS)
@@ -391,6 +396,34 @@ def search_knowledge(query: str, limit: int = 10) -> list:
                 if len(hits) >= limit:
                     return hits
     return hits
+
+
+@mcp.tool()
+def query_index_coverage(only_issues: bool = True, limit: int = 20) -> dict:
+    """Trả về tổng quan Index Coverage mới nhất từ fact_index_daily."""
+    from .workspace import collect_index_coverage
+    return collect_index_coverage(_ws(), only_issues=only_issues, limit=limit)
+
+
+@mcp.tool()
+def get_web_health_summary() -> dict:
+    """Tóm tắt gọn kết quả scan web (reports/web_scan.json) và CWV (reports/cwv.json)."""
+    from .workspace import collect_web_health_summary
+    return collect_web_health_summary(_ws())
+
+
+@mcp.tool()
+def agent_preflight() -> dict:
+    """Preflight các cổng agent: context, dataset, MCP, CLI, eval routing, freshness, capability, safety, evidence, docs, skills."""
+    from .preflight import build_preflight
+    return build_preflight(_ws())
+
+
+@mcp.tool()
+def get_session_context() -> dict:
+    """Gói ngữ cảnh khởi động 1 lần gọi: trạng thái template/instance, dataset, decisions và tín hiệu xấu."""
+    from .workspace import collect_session_context
+    return collect_session_context(_ws())
 
 
 def main() -> int:
