@@ -17,7 +17,8 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from .workspace import find_workspace
+from .init_workspace import scaffold_workspace
+from .workspace import KERNEL_ROOT, find_workspace
 
 DEFAULT_REPO = os.environ.get(
     "PRODUCT_OS_REPO", "https://github.com/vanhien26/product-os.git")
@@ -26,17 +27,23 @@ DEFAULT_REPO = os.environ.get(
 def run_script(ws: Path, rel: str, args: list) -> int:
     script = ws / rel
     if not script.is_file():
-        print(f"[!] Không thấy script: {rel} trong workspace {ws}")
+        script = KERNEL_ROOT / rel
+    if not script.is_file():
+        print(f"[!] Không thấy script: {rel}")
         return 1
-    return subprocess.call([sys.executable, str(script), *args], cwd=ws)
+    env = dict(os.environ, PRODUCT_OS_WORKSPACE=str(ws))
+    return subprocess.call([sys.executable, str(script), *args], cwd=ws, env=env)
 
 
 def run_bash(ws: Path, rel: str) -> int:
     script = ws / rel
     if not script.is_file():
+        script = KERNEL_ROOT / rel
+    if not script.is_file():
         print(f"[!] Không thấy {script}")
         return 1
-    return subprocess.call(["bash", str(script)], cwd=ws)
+    env = dict(os.environ, PRODUCT_OS_WORKSPACE=str(ws))
+    return subprocess.call(["bash", str(script)], cwd=ws, env=env)
 
 
 def _no_workspace() -> int:
@@ -58,31 +65,40 @@ def ws_or_fail(root: str) -> Optional[Path]:
 
 def cmd_init(rest: list) -> int:
     p = argparse.ArgumentParser(prog="product-os init")
-    p.add_argument("--repo", default="", help="Git URL template (hoặc env PRODUCT_OS_REPO)")
-    p.add_argument("--ref", default="", help="Branch/tag/ref cụ thể")
-    p.add_argument("--dir", default="product-os", help="Tên thư mục workspace")
+    p.add_argument("--repo", default="", help="Git URL template - clone full repo (legacy/self-host)")
+    p.add_argument("--ref", default="", help="Branch/tag/ref cụ thể (chỉ với --repo)")
+    p.add_argument("--dir", default=".product-os", help="Thư mục workspace (mặc định ./.product-os)")
     args = p.parse_args(rest)
 
     target = Path(args.dir).expanduser().resolve()
     if (target / "config.yaml").exists():
         print(f"[!] {target} đã là workspace. Dùng `product-os intake` để cấu hình.")
         return 1
-    repo = args.repo or DEFAULT_REPO
-    if "YOUR_ORG" in repo:
-        print("[!] Chưa cấu hình repo URL. Truyền --repo <git-url> hoặc set PRODUCT_OS_REPO.")
-        return 1
-    target.parent.mkdir(parents=True, exist_ok=True)
-    print(f"[*] Clone template: {repo} -> {target}")
-    rc = subprocess.call(["git", "clone", "--depth", "1", repo, str(target)])
-    if rc != 0:
-        print("[!] Clone thất bại. Kiểm tra URL/network.")
-        return rc
-    if args.ref:
-        subprocess.call(["git", "-C", str(target), "fetch", "--depth", "1",
-                         "origin", args.ref])
-        subprocess.call(["git", "-C", str(target), "checkout", "FETCH_HEAD"])
+
+    repo = args.repo or os.environ.get("PRODUCT_OS_REPO", "")
+    if repo:
+        if "YOUR_ORG" in repo:
+            print("[!] Repo URL chưa hợp lệ. Truyền --repo <git-url>.")
+            return 1
+        target.parent.mkdir(parents=True, exist_ok=True)
+        print(f"[*] Clone template: {repo} -> {target}")
+        rc = subprocess.call(["git", "clone", "--depth", "1", repo, str(target)])
+        if rc != 0:
+            print("[!] Clone thất bại. Kiểm tra URL/network.")
+            return rc
+        if args.ref:
+            subprocess.call(["git", "-C", str(target), "fetch", "--depth", "1",
+                             "origin", args.ref])
+            subprocess.call(["git", "-C", str(target), "checkout", "FETCH_HEAD"])
+        print(f"[+] Workspace sẵn sàng: {target}")
+        print("    Tiếp theo: product-os setup && product-os intake")
+        return 0
+
+    # Mặc định: scaffold .product-os/ mỏng, kernel nằm trong package đã cài.
+    print(f"[*] Tạo Product OS workspace: {target}")
+    scaffold_workspace(target)
     print(f"[+] Workspace sẵn sàng: {target}")
-    print("    Tiếp theo: product-os setup && product-os intake")
+    print("    Tiếp theo: product-os intake && product-os setup")
     return 0
 
 
@@ -91,10 +107,10 @@ def cmd_setup(root: str, rest: list) -> int:
     if not ws:
         return 1
     setup = ws / "setup.sh"
-    if not setup.is_file():
-        print(f"[!] Không thấy {setup}")
-        return 1
-    return subprocess.call(["bash", str(setup)], cwd=ws)
+    if setup.is_file():
+        return run_bash(ws, "setup.sh")
+    # Workspace mỏng (.product-os): chỉ cần init data mart.
+    return run_script(ws, "07_ANALYTICS/init_db.py", rest)
 
 
 def cmd_intake(root: str, rest: list) -> int:
@@ -228,7 +244,7 @@ DISPATCH = {
 
 USAGE = """product-os - Product OS CLI
 
-  init [--repo URL] [--ref REF] [--dir NAME]   Clone template -> ./product-os
+  init [--dir .product-os] [--repo URL]        Tạo .product-os/ workspace (kernel từ package)
   setup                                        Tạo .venv + deps + init DB
   probe [--target DIR] [--json]                Quét repo chủ nhận diện stack & SDK đo lường
   intake [args]                                Hỏi thông tin dự án -> config.yaml

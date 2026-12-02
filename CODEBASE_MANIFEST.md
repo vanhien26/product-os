@@ -10,16 +10,16 @@
 Đây là **Product OS Template** - kernel generic tái sử dụng cho nhiều dự án, kết hợp:
 
 1. **Kho Tri thức có cấu trúc (Knowledge as Code):** Chiến lược, quy tắc tư duy, nghiên cứu sản phẩm và quyết định lưu dưới dạng Markdown sạch, version bằng Git.
-2. **Trạm Dữ liệu phân tích cục bộ (Local Analytical Data Mart):** SQLite (`07_ANALYTICS/data/analytics.sqlite`) lưu số liệu phễu chuyển đổi. File DB là artifact - gitignored, regenerate bằng `setup.sh` + adapter.
+2. **Trạm Dữ liệu phân tích cục bộ (Local Analytical Data Mart):** SQLite (`src/product_os/kernel/07_ANALYTICS/data/analytics.sqlite`) lưu số liệu phễu chuyển đổi. File DB là artifact - gitignored, regenerate bằng `setup.sh` + adapter.
 3. **Bộ não Phản biện AI (Klaus - AI Product Manager):** Trợ lý phản biện độc lập bám số liệu, luôn kèm bộ ba Evidence (Product Benchmark, Research Paper, Incubator Idea).
 
 ## 2. RANH GIỚI KERNEL vs DOMAIN PACK (SSOT)
 
 | Lớp | Phạm vi | Ai sửa |
 |---|---|---|
-| **Kernel** (bất biến giữa các dự án) | `00_HARNESS_CORE/`, `02_FRAMEWORKS/`, `03_SKILLS/`, `06_PRD_SPECS/`, `07_ANALYTICS/` (schema + scripts lõi), `08_DECISION_LOG/`, `scripts/` lõi, `src/product_os/`, `.agents/` | Template maintainer; thay đổi phải giữ generic, không hardcode domain |
+| **Kernel** (bất biến giữa các dự án) | `src/product_os/kernel/00_HARNESS_CORE/`, `src/product_os/kernel/02_FRAMEWORKS/`, `src/product_os/kernel/03_SKILLS/`, `src/product_os/kernel/06_PRD_SPECS/`, `src/product_os/kernel/07_ANALYTICS/` (schema + scripts lõi), `src/product_os/kernel/08_DECISION_LOG/`, `src/product_os/kernel/scripts/` lõi, `src/product_os/`, `src/product_os/kernel/.agents/` | Template maintainer; thay đổi phải giữ generic, không hardcode domain |
 | **Project Manifest** (per-instance) | `config.yaml` | Mỗi dự án tự điền khi instantiate |
-| **Domain Pack** (per-domain) | `packs/<domain>/`, `05_DOMAINS/` | Tạo từ `_template_pack/` khi domain đủ lớn |
+| **Domain Pack** (per-domain) | `src/product_os/kernel/packs/<domain>/`, `src/product_os/kernel/05_DOMAINS/` | Tạo từ `src/product_os/kernel/_template_pack/` khi domain đủ lớn |
 
 Nguyên tắc: kernel KHÔNG chứa tên dự án, thuật ngữ ngành, hay logic domain. Mọi khác biệt đi qua `config.yaml` (`project`, `data_sources`, `domain_pack`, `glossary_ref`) hoặc pack.
 
@@ -35,7 +35,7 @@ product_os/
 ├── config.yaml               # PROJECT MANIFEST - file duy nhất phải điền khi instantiate
 ├── setup.sh                  # Bootstrap: .venv + deps + init DB schema + guard từ vựng
 │
-├── 00_HARNESS_CORE/          # KERNEL - hiến pháp tư duy & agent contracts
+├── src/product_os/kernel/00_HARNESS_CORE/          # KERNEL - hiến pháp tư duy & agent contracts
 │   ├── THINKING_PROTOCOL.md  # What -> So What -> Now What
 │   ├── EVIDENCE_CONTRACT.md  # Fact / Inference / Recommendation (+ evidence JSON schema)
 │   ├── GROWTH_PRINCIPLES.md  # Funnel math, 4 Zones
@@ -48,22 +48,22 @@ product_os/
 │   ├── knowledge_registry.yaml    # Registry tri thức + độ mới
 │   ├── KNOWLEDGE_LOG.md           # Nhật ký cập nhật tri thức
 │
-├── 01_STRATEGIC_PLAN/
+├── src/product_os/kernel/01_STRATEGIC_PLAN/
 │   └── STRATEGY_TEMPLATE.md  # Template OKR - copy thành STRATEGY_<NĂM>.md
-├── 02_FRAMEWORKS/            # KERNEL - JTBD, First Principles, 4 Zones, Critical Thinking
-├── 03_SKILLS/                # KERNEL - reporting-guidelines.md (chuẩn trình bày)
-├── 05_DOMAINS/               # DOMAIN SLOT - tài liệu theo mảng sản phẩm (README hướng dẫn)
-├── 06_PRD_SPECS/             # KERNEL - PRD_MASTER_TEMPLATE.md + sample
-├── 07_ANALYTICS/             # KERNEL - Data Mart
+├── src/product_os/kernel/02_FRAMEWORKS/            # KERNEL - JTBD, First Principles, 4 Zones, Critical Thinking
+├── src/product_os/kernel/03_SKILLS/                # KERNEL - reporting-guidelines.md (chuẩn trình bày)
+├── src/product_os/kernel/05_DOMAINS/               # DOMAIN SLOT - tài liệu theo mảng sản phẩm (README hướng dẫn)
+├── src/product_os/kernel/06_PRD_SPECS/             # KERNEL - PRD_MASTER_TEMPLATE.md + sample
+├── src/product_os/kernel/07_ANALYTICS/             # KERNEL - Data Mart
 │   ├── schema.sql            # Schema chuẩn: dim_*, fact_* (funnel/search/AI citation/
 │   │                         #   commerce/index/ads) + meta + decision_audit_trail
 │   ├── init_db.py            # Init schema; --sample để nạp dữ liệu demo (dataset_mode=sample)
 │   ├── data_dictionary.md    # Từ điển dữ liệu
 │   ├── eval/                 # Golden set, scorecard và contract eval tasks
 │   └── data/analytics.sqlite # [GITIGNORED] artifact, không commit
-├── 08_DECISION_LOG/          # KERNEL - decision_log.md + incubator_backlog.md
+├── src/product_os/kernel/08_DECISION_LOG/          # KERNEL - decision_log.md + incubator_backlog.md
 │
-├── scripts/                  # KERNEL - CLI tools
+├── src/product_os/kernel/scripts/                  # KERNEL - CLI tools
 │   ├── init_project.py       # Intake dự án mới: hỏi thông tin, điền config.yaml
 │   ├── check_project_state.py # Phân biệt template (còn token) và instance đã điền
 │   ├── query_analytics.py    # Truy vấn funnel/summary/sql; --check-dataset
@@ -88,11 +88,11 @@ product_os/
 │   ├── eval_gate.py          # Golden set + scorecard validation dùng chung
 │   └── workspace.py          # Workspace discovery + session context
 │
-├── _template_pack/           # DOMAIN PACK MẪU - copy thành packs/<domain>/
+├── src/product_os/kernel/_template_pack/           # DOMAIN PACK MẪU - copy thành src/product_os/kernel/packs/<domain>/
 │   ├── README.md             # Cấu trúc & quy tắc pack
 │   ├── glossary.md           # Từ điển thuật ngữ mẫu
 │   └── data_adapter_example.py # Ví dụ ingest CSV -> fact_funnel_daily
-├── packs/                    # DOMAIN PACKS - mỗi thư mục = 1 dự án/danh mục
+├── src/product_os/kernel/packs/                    # DOMAIN PACKS - mỗi thư mục = 1 dự án/danh mục
 │   ├── web-analytics/        # PACK BASELINE cho web: GA4 + GSC + GTM
 │   │   ├── README.md         #   Data stack chuẩn, nguyên tắc SSOT, credentials policy
 │   │   ├── glossary.md       #   Thuật ngữ web analytics + chỉ số + từ cấm
@@ -105,7 +105,7 @@ product_os/
 │   │   └── ingest_gsc_csv.py #   GSC CSV fallback -> fact_search_daily (upsert, CTR percent)
 │   └── <domain-khac>/        # Pack riêng cho dự án/danh mục cụ thể
 │
-└── .agents/                  # KERNEL - Klaus AI PM
+└── src/product_os/kernel/.agents/                  # KERNEL - Klaus AI PM
     ├── rules/klaus_pm.md     # SSOT định nghĩa Klaus + Evidence triad
     ├── rules/writing_style.md
     └── skills/               # business-growth, klaus-pm
@@ -125,11 +125,11 @@ product_os/
 
 | Quy tắc | Cơ chế enforce |
 |---|---|
-| Không số liệu không nguồn | `scripts/validate_evidence.py` + `AGENT_OUTPUT_CONTRACT.md` |
+| Không số liệu không nguồn | `src/product_os/kernel/scripts/validate_evidence.py` + `AGENT_OUTPUT_CONTRACT.md` |
 | Không dữ liệu sample làm kết luận | `meta.dataset_mode` + `query_analytics.py --check-dataset` |
-| Quyết định phải có outcome | `scripts/track_decisions.py` (closed-loop audit) |
+| Quyết định phải có outcome | `src/product_os/kernel/scripts/track_decisions.py` (closed-loop audit) |
 | Tri thức không stale/mâu thuẫn | `check_knowledge_freshness.py` + `check_knowledge_conflicts.py` |
-| Từ vựng & dấu gạch chuẩn | `scripts/guard_vocabulary.py --staged` |
+| Từ vựng & dấu gạch chuẩn | `src/product_os/kernel/scripts/guard_vocabulary.py --staged` |
 | Agent không vượt quyền | `AGENT_SAFETY_CONTRACT.yaml` + `AGENT_CAPABILITIES.yaml` |
-| Kernel không regression | `./scripts/verify.sh` - smoke test 21 checks sau mỗi thay đổi |
+| Kernel không regression | `./src/product_os/kernel/scripts/verify.sh` - smoke test 21 checks sau mỗi thay đổi |
 | Agent không phân tích khi cổng đỏ | `product-os agent-check` + `agent_preflight` qua MCP |

@@ -10,10 +10,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "lib"))
-sys.path.insert(0, str(REPO_ROOT / "packs" / "meta-ads"))
-sys.path.insert(0, str(REPO_ROOT / "packs" / "backend-mcp"))
+sys.path.insert(0, str(REPO_ROOT / "src/product_os/kernel/scripts"))
+sys.path.insert(0, str(REPO_ROOT / "src/product_os/kernel/scripts" / "lib"))
+sys.path.insert(0, str(REPO_ROOT / "src/product_os/kernel/packs" / "meta-ads"))
+sys.path.insert(0, str(REPO_ROOT / "src/product_os/kernel/packs" / "backend-mcp"))
 
 import check_secrets_leak  # noqa: E402
 import init_project  # noqa: E402
@@ -107,7 +107,7 @@ class TestProbeHostRepo(unittest.TestCase):
 
 class TestInitProjectSeed(unittest.TestCase):
     def test_seed_dim_features_default_and_custom(self):
-        schema_sql = (REPO_ROOT / "07_ANALYTICS" / "schema.sql").read_text(encoding="utf-8")
+        schema_sql = (REPO_ROOT / "src/product_os/kernel/""07_ANALYTICS" / "schema.sql").read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "analytics.sqlite"
             conn = sqlite3.connect(db)
@@ -132,7 +132,7 @@ class TestMcpServer(unittest.TestCase):
         (self.ws / "07_ANALYTICS" / "data").mkdir(parents=True)
         db = self.ws / "07_ANALYTICS" / "data" / "analytics.sqlite"
         conn = sqlite3.connect(db)
-        conn.executescript((REPO_ROOT / "07_ANALYTICS" / "schema.sql").read_text(encoding="utf-8"))
+        conn.executescript((REPO_ROOT / "src/product_os/kernel/""07_ANALYTICS" / "schema.sql").read_text(encoding="utf-8"))
         conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('dataset_mode', 'real')")
         conn.commit()
         conn.close()
@@ -239,9 +239,9 @@ class TestMcpServer(unittest.TestCase):
 
         # Bật read_write_paused trong config + tạo thư mục scripts/lib cho workspace tạm
         (self.ws / "scripts" / "lib").mkdir(parents=True)
-        shutil.copy2(REPO_ROOT / "scripts" / "lib" / "mcp_guard.py", self.ws / "scripts" / "lib" / "mcp_guard.py")
+        shutil.copy2(REPO_ROOT / "src/product_os/kernel/scripts" / "lib" / "mcp_guard.py", self.ws / "scripts" / "lib" / "mcp_guard.py")
         (self.ws / "packs" / "meta-ads").mkdir(parents=True)
-        shutil.copy2(REPO_ROOT / "packs" / "meta-ads" / "benchmarks.yaml", self.ws / "packs" / "meta-ads" / "benchmarks.yaml")
+        shutil.copy2(REPO_ROOT / "src/product_os/kernel/packs" / "meta-ads" / "benchmarks.yaml", self.ws / "packs" / "meta-ads" / "benchmarks.yaml")
         (self.ws / "config.yaml").write_text(
             "project:\n  name: TestProj\n  domain: test.local\n"
             "data_sources:\n  meta_ads:\n    enabled: true\n    access_mode: read_write_paused\n",
@@ -342,7 +342,7 @@ class TestSecurityAndLoopSignals(unittest.TestCase):
             self.assertEqual(rows[0]["revenue"], 1000000.0)
 
     def test_loop_detects_over_attributed_ads(self):
-        schema_sql = (REPO_ROOT / "07_ANALYTICS" / "schema.sql").read_text(encoding="utf-8")
+        schema_sql = (REPO_ROOT / "src/product_os/kernel/""07_ANALYTICS" / "schema.sql").read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "analytics.sqlite"
             conn = sqlite3.connect(db)
@@ -357,7 +357,7 @@ class TestSecurityAndLoopSignals(unittest.TestCase):
                 "INSERT INTO fact_ads_daily VALUES ('2026-11-28','meta_ads','act_1','c1','Camp1','a1','Adset1',1000000,'VND',10000,200,8000,5,5000000)"
             )
             conn.commit()
-            signals = loop_mod.evaluate_ads_signals(conn, REPO_ROOT / "packs" / "meta-ads" / "benchmarks.yaml")
+            signals = loop_mod.evaluate_ads_signals(conn, REPO_ROOT / "src/product_os/kernel/packs" / "meta-ads" / "benchmarks.yaml")
             conn.close()
             self.assertTrue(any("OVER_ATTRIBUTED_ADS" in s for s in signals))
 

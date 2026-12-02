@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 
-MODULE = Path(__file__).resolve().parents[1] / "scripts/workflow.py"
+MODULE = Path(__file__).resolve().parents[1] / "src/product_os/kernel/scripts/workflow.py"
 spec = importlib.util.spec_from_file_location("workflow_test", MODULE)
 workflow = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(workflow)

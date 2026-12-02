@@ -22,6 +22,9 @@ Tools:
   get_web_health_summary - tóm tắt web scan và Core Web Vitals
   get_session_context    - context khởi động gọn, gồm preflight
   agent_preflight        - các cổng chặn trước khi phân tích hoặc gọi LLM
+  audit_seo              - lệnh audit-seo: brief technical + index + CWV
+  check_funnel           - lệnh check-funnel: funnel summary + điểm rớt CVR
+  draft_prd              - lệnh draft-prd: trả PRD template + hướng dẫn
 """
 
 import json
@@ -43,7 +46,7 @@ except ImportError:
     print("[!] Thiếu package 'mcp'. Cài: pip install 'mcp>=1.10'", file=sys.stderr)
     sys.exit(1)
 
-from .workspace import find_workspace
+from .workspace import KERNEL_ROOT, find_workspace
 
 INSTRUCTIONS = (
     "Product OS là AI Product Manager agent cho dự án web. "
@@ -302,8 +305,10 @@ def list_decisions(status: str = "") -> list:
 def log_decision(decision_name: str, metric_name: str, baseline_val: float,
                  target_val: float, review_date: str, metric_sql: str = "",
                  metric_direction: str = "higher", notes: str = "",
-                 domain: str = "") -> dict:
-    """Ghi quyết định mới vào decision audit trail (closed-loop).
+                 domain: str = "", feature_key: str = "",
+                 insight_ids: list[int] | None = None,
+                 supersedes_decision_id: int | None = None) -> dict:
+    """Ghi quyết định mới vào decision audit trail (closed-loop) và đồng bộ Hybrid Memory.
     review_date dạng YYYY-MM-DD. metric_direction: higher|lower.
     Convention khớp scripts/track_decisions.py: logged_at là date,
     direction phải higher|lower, cảnh báo nếu target đi ngược baseline."""
@@ -317,6 +322,7 @@ def log_decision(decision_name: str, metric_name: str, baseline_val: float,
     db = ws / "07_ANALYTICS" / "data" / "analytics.sqlite"
     cfg = _cfg()
     domain = domain or (cfg.get("project") or {}).get("domain", "")
+    logged_at = datetime.now().strftime("%Y-%m-%d")
     conn = sqlite3.connect(db)
     conn.execute("""CREATE TABLE IF NOT EXISTS decision_audit_trail (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -332,11 +338,26 @@ def log_decision(decision_name: str, metric_name: str, baseline_val: float,
            (logged_at, domain, decision_name, metric_name, metric_direction,
             metric_sql, baseline_val, target_val, review_date, status, notes)
            VALUES (?,?,?,?,?,?,?, ?,?,'IN_PROGRESS',?)""",
-        (datetime.now().strftime("%Y-%m-%d"), domain, decision_name,
+        (logged_at, domain, decision_name,
          metric_name, metric_direction, metric_sql, baseline_val, target_val,
          review_date, notes))
     conn.commit()
     new_id = cur.lastrowid
+    from .memory import sync_decision_node
+    sync_decision_node(
+        conn,
+        decision_id=new_id,
+        decision_name=decision_name,
+        metric_name=metric_name,
+        baseline_val=baseline_val,
+        target_val=target_val,
+        status="IN_PROGRESS",
+        logged_at=logged_at,
+        notes=notes,
+        feature_key=feature_key,
+        insight_ids=insight_ids,
+        supersedes_decision_id=supersedes_decision_id,
+    )
     conn.close()
     return {"id": new_id, "status": "IN_PROGRESS",
             "message": f"Đã log quyết định #{new_id}: {decision_name}"}
@@ -427,6 +448,178 @@ def get_session_context() -> dict:
     """Gói ngữ cảnh khởi động 1 lần gọi: trạng thái template/instance, dataset, decisions và tín hiệu xấu."""
     from .workspace import collect_session_context
     return collect_session_context(_ws())
+
+
+@mcp.tool()
+def audit_seo() -> dict:
+    """Lệnh '@product-os audit-seo': audit brief tổng hợp từ dữ liệu hiện có.
+
+    Đọc reports/web_scan.json (nếu đã chạy product-os scan), reports/cwv.json
+    và fact_index_daily (nếu đã chạy ingest gsc-inspect). Nhóm findings theo
+    severity, chỉ ra action ưu tiên. Không tự chạy scan - muốn dữ liệu mới
+    hãy chạy product-os scan / cwv / ingest gsc-inspect trước."""
+    from .workspace import collect_index_coverage, collect_web_health_summary
+    ws = _ws()
+    health = collect_web_health_summary(ws)
+    coverage = collect_index_coverage(ws, only_issues=False, limit=50)
+
+    scan = health.get("web_scan") or {}
+    issues = scan.get("top_issues") or []
+    by_sev = {}
+    for i in issues:
+        by_sev.setdefault(i.get("severity") or "unknown", []).append(i.get("code"))
+
+    cwv = health.get("cwv") or {}
+    cwv_bad = [r for r in (cwv.get("results") or [])
+               if r.get("ok") is False or (r.get("lcp") or 0) > 2.5]
+
+    return {
+        "workspace": str(ws),
+        "has_scan": bool(scan),
+        "scan_pages": scan.get("pages_scanned"),
+        "issues_by_severity": {k: len(v) for k, v in by_sev.items()},
+        "top_issues": issues[:10],
+        "cwv_checked": cwv.get("urls_checked", 0),
+        "cwv_failing": [{"url": r.get("url"), "lcp": r.get("lcp"),
+                         "perf": r.get("perf")} for r in cwv_bad[:10]],
+        "index_coverage": {
+            "total_urls": coverage.get("total_urls"),
+            "passed": coverage.get("passed"),
+            "issues_count": coverage.get("issues_count"),
+            "issue_rows": coverage.get("rows", [])[:10],
+        },
+        "next_steps": [
+            "Chưa có scan? chạy: product-os scan --url <site>",
+            "Chưa có CWV? chạy: product-os cwv --from-gsc (cần PSI_API_KEY)",
+            "Chưa có index data? chạy: product-os ingest gsc-inspect",
+            "Sau đó đọc skill seo-technical-audit để audit sâu từng nhóm lỗi",
+        ],
+    }
+
+
+@mcp.tool()
+def check_funnel(feature_id: str = "", days: int = 0) -> dict:
+    """Lệnh '@product-os check-funnel': funnel health per feature.
+
+    Trả visits -> engagements -> conversions -> revenue, CVR từng bước và
+    chỉ ra feature/step có drop-off lớn nhất so với baseline. days>0 giới
+    hạn N ngày gần nhất thay vì all-time."""
+    conn = _db()
+    sql = """
+        SELECT f.feature_id, f.feature_name, f.category,
+               SUM(d.step_1_visits) visits, SUM(d.step_2_engagements) engagements,
+               SUM(d.step_3_conversions) conversions,
+               SUM(d.step_4_value_events) value_events,
+               SUM(d.revenue_vnd) revenue
+        FROM dim_features f LEFT JOIN fact_funnel_daily d
+          ON f.feature_id = d.feature_id
+        WHERE 1=1"""
+    params = []
+    if feature_id:
+        sql += " AND d.feature_id = ?"
+        params.append(feature_id)
+    if days and days > 0:
+        sql += " AND d.date >= date('now', ?)"
+        params.append(f"-{days} days")
+    sql += " GROUP BY f.feature_id ORDER BY visits DESC"
+    rows = [dict(r) for r in conn.execute(sql, params)]
+    conn.close()
+
+    for r in rows:
+        v = r.get("visits") or 0
+        e = r.get("engagements") or 0
+        c = r.get("conversions") or 0
+        r["engagement_cvr_pct"] = round(e / v * 100, 2) if v else None
+        r["visit_to_conversion_cvr_pct"] = round(c / v * 100, 2) if v else None
+        r["engagement_to_conversion_cvr_pct"] = round(c / e * 100, 2) if e else None
+
+    # Tìm bottleneck: bước có CVR thấp nhất trong các feature có traffic
+    bottlenecks = []
+    for r in rows:
+        if not r.get("visits"):
+            continue
+        steps = [("engagement", r.get("engagement_cvr_pct")),
+                 ("conversion", r.get("engagement_to_conversion_cvr_pct"))]
+        worst = min((s for s in steps if s[1] is not None), key=lambda s: s[1], default=None)
+        if worst:
+            bottlenecks.append({"feature": r.get("feature_name"),
+                                "worst_step": worst[0], "cvr_pct": worst[1]})
+    bottlenecks.sort(key=lambda b: b["cvr_pct"])
+    return {"features": rows, "bottlenecks": bottlenecks[:5],
+            "note": "CVR = conversions/visits và engagements/conversions; so sánh cùng kỳ trước khi kết luận"}
+
+
+@mcp.tool()
+def draft_prd(feature_name: str = "", problem: str = "") -> dict:
+    """Lệnh '@product-os draft-prd': trả PRD master template + hướng dẫn.
+
+    Đọc 06_PRD_SPECS/PRD_MASTER_TEMPLATE.md từ kernel. Truyền feature_name /
+    problem để nhận checklist điền sẵn các mục đó."""
+    tpl_path = KERNEL_ROOT / "06_PRD_SPECS" / "PRD_MASTER_TEMPLATE.md"
+    sample_path = KERNEL_ROOT / "06_PRD_SPECS" / "sample_feature_prd.md"
+    out = {
+        "template_path": str(tpl_path),
+        "sample_path": str(sample_path),
+        "feature_name": feature_name or None,
+        "problem": problem or None,
+        "instructions": [
+            "Copy PRD_MASTER_TEMPLATE.md thành file PRD trong repo (vd docs/prd/<feature>.md)",
+            "Điền JTBD trước, sau đó mới tới solution - tránh solution-first",
+            "Tracking plan bắt buộc: event name, trigger, params, owner trước khi dev build",
+            "Gắn North Star metric + guardrail metric trước khi approve",
+            "Reference sample_feature_prd.md để xem format đã điền",
+        ],
+    }
+    if tpl_path.is_file():
+        content = tpl_path.read_text(encoding="utf-8")
+        out["template"] = content[:20000]
+        out["template_truncated"] = len(content) > 20000
+    return out
+
+
+@mcp.tool()
+def log_insight(pain_point: str, source: str = "interview", segment: str = "",
+                feature_key: str = "", evidence_quote: str = "",
+                severity: int = 3) -> dict:
+    """Ghi nhận 1 customer insight mới vào analytics.sqlite và đồng bộ Hybrid Memory.
+    source: interview | support_ticket | survey | review. severity: 1..5."""
+    ws = _ws()
+    db = ws / "07_ANALYTICS" / "data" / "analytics.sqlite"
+    if not db.is_file():
+        return {"error": f"Chưa có data mart: {db}. Chạy product-os setup trước."}
+    conn = sqlite3.connect(db)
+    from .memory import log_insight as _log_insight
+    res = _log_insight(
+        conn,
+        pain_point=pain_point,
+        source=source,
+        segment=segment,
+        feature_key=feature_key,
+        evidence_quote=evidence_quote,
+        severity=severity,
+    )
+    conn.close()
+    return res
+
+
+@mcp.tool()
+def recall_memory(query: str = "", feature_key: str = "",
+                  node_types: list[str] | None = None,
+                  include_superseded: bool = False, limit: int = 5) -> dict:
+    """Truy xuất lịch sử quyết định và customer insight bằng FTS5 + Graph 1-hop.
+    Mặc định lọc bỏ các quyết định đã bị thay thế (SUPERSEDED)."""
+    conn = _db()
+    from .memory import recall_memory as _recall_memory
+    res = _recall_memory(
+        conn,
+        query=query,
+        feature_key=feature_key,
+        node_types=node_types,
+        include_superseded=include_superseded,
+        limit=limit,
+    )
+    conn.close()
+    return res
 
 
 def main() -> int:

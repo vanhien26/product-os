@@ -4,24 +4,24 @@ __pycache__/
 .venv/
 
 # Data Mart: artifact sinh bởi setup.sh/init_db.py, không commit
-07_ANALYTICS/data/analytics.sqlite
-07_ANALYTICS/data/analytics.sqlite-*
+**/07_ANALYTICS/data/analytics.sqlite
+**/**/07_ANALYTICS/data/analytics.sqlite-*
 
 # Instance config của pack web-analytics (điền khi instantiate, không commit mẫu dự án)
-packs/web-analytics/ga4_event_map.yaml
-packs/web-analytics/ga4_event_map.draft.yaml
+**/packs/web-analytics/ga4_event_map.yaml
+**/packs/web-analytics/ga4_event_map.draft.yaml
 
 # Bản backup khi reconfigure config.yaml (không commit)
-config.yaml.bak
+**/config.yaml.bak
 
 # Output sinh tự động từ check_knowledge_freshness.py
-00_HARNESS_CORE/knowledge_freshness.json
-00_HARNESS_CORE/knowledge_freshness.md
+**/00_HARNESS_CORE/knowledge_freshness.json
+**/00_HARNESS_CORE/knowledge_freshness.md
 
 # Usage log của llm_client.py (artifact, không commit)
-07_ANALYTICS/data/llm_usage.jsonl
-07_ANALYTICS/data/mcp_audit.jsonl
-07_ANALYTICS/data/.secrets.enc
+**/07_ANALYTICS/data/llm_usage.jsonl
+**/07_ANALYTICS/data/mcp_audit.jsonl
+**/07_ANALYTICS/data/.secrets.enc
 *.key
 
 # Python packaging
@@ -31,15 +31,15 @@ __pycache__/
 .pytest_cache/
 
 # Dashboard output
-dashboard.html
+**/dashboard.html
 
 # Báo cáo scan theo từng dự án
-reports/web_scan.json
-reports/web_scan_prev.json
-reports/web_scan.md
-reports/web_review.md
-reports/cwv.json
-reports/cwv.md
+**/reports/web_scan.json
+**/reports/web_scan_prev.json
+**/reports/web_scan.md
+**/reports/web_review.md
+**/reports/cwv.json
+**/reports/cwv.md
 
 # File env & nháp intake cục bộ (không commit)
 .env
@@ -50,8 +50,11 @@ reports/cwv.md
 graphify-out/
 
 # Instance data per-project (không commit)
-08_DECISION_LOG/initiatives.json
+**/08_DECISION_LOG/initiatives.json
 
 # MCP config cục bộ (chứa path credentials, không commit)
 .devin/mcp_config.local.json
 .devin/mcp_config.local.json.*
+
+# Instance workspace tạo bởi `product-os init` trong repo này
+.product-os/

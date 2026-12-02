@@ -4,7 +4,7 @@
 
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)](pyproject.toml)
 [![MCP](https://img.shields.io/badge/MCP-12%20tools-6f42c1)](#work-with-an-ai-agent)
-[![Verify](https://img.shields.io/badge/verify-15%20checks-brightgreen)](scripts/verify.sh)
+[![Verify](https://img.shields.io/badge/verify-15%20checks-brightgreen)](src/product_os/kernel/scripts/verify.sh)
 
 ![Product OS operating loop](assets/product-os-overview-v2.png)
 
@@ -49,7 +49,7 @@ flowchart TB
     G --> F
 ```
 
-The first scan creates `reports/web_scan.md` and `reports/web_review.md`. Source data enriches the review when available; it is not required to get the technical findings. A reviewer must inspect actual pages before approving content, topical authority, E-E-A-T, or CRO recommendations. The [SEO/GEO review protocol](packs/web-analytics/seo_geo_review.md) explains the evidence needed for each decision.
+The first scan creates `reports/web_scan.md` and `reports/web_review.md`. Source data enriches the review when available; it is not required to get the technical findings. A reviewer must inspect actual pages before approving content, topical authority, E-E-A-T, or CRO recommendations. The [SEO/GEO review protocol](src/product_os/kernel/packs/web-analytics/seo_geo_review.md) explains the evidence needed for each decision.
 
 ## Start with a website
 
@@ -63,14 +63,14 @@ Run these commands from the repository that owns the website:
 
 ```bash
 cd my-website
-product-os init       # Add ./product-os/ to the repository
-product-os setup      # Create the Python environment and local data mart
+product-os init       # Add ./.product-os/ workspace to the repository
+product-os setup      # Initialize the local data mart (.product-os/)
 product-os probe      # Inspect the host codebase and analytics SDKs
 product-os intake     # Enter project details, then scan the public website
 product-os verify     # Check the workspace
 ```
 
-`intake` asks for the project name, website URL, goals, funnel, and available data sources. Provide actual values; the template does not invent them. Once onboarding finishes, inspect `product-os/reports/web_scan.md` and `product-os/reports/web_review.md`.
+`intake` asks for the project name, website URL, goals, funnel, and available data sources. Provide actual values; the template does not invent them. Once onboarding finishes, inspect `.product-os/reports/web_scan.md` and `.product-os/reports/web_review.md`.
 
 To scan later or limit scope:
 
@@ -120,7 +120,7 @@ product-os dashboard
 | Backend or CMS | Did a measured journey produce real orders or revenue? | Project specific adapter or supported commerce CSV. |
 | Meta Ads | How does paid spend compare with business outcomes? | Read-only Insights access or CSV export. |
 
-The current Product OS citation importer reads a **normalized CSV**. Bing AI Performance and Clarity AI Visibility are not authenticated directly by this repository. Citation counts do not equal clicks or sales, and the two sources may overlap. Keep source, view, and reporting period separate. See the [AI citation data contract](packs/web-analytics/ai_citations.md).
+The current Product OS citation importer reads a **normalized CSV**. Bing AI Performance and Clarity AI Visibility are not authenticated directly by this repository. Citation counts do not equal clicks or sales, and the two sources may overlap. Keep source, view, and reporting period separate. See the [AI citation data contract](src/product_os/kernel/packs/web-analytics/ai_citations.md).
 
 Run `product-os doctor` to inspect connection readiness. Check `dataset_mode` before interpreting reports: `sample` means demonstration data, not real business performance. The static dashboard is a local summary of available data, not a live analytics connection.
 
@@ -164,7 +164,7 @@ Call `agent_preflight` before analysis. If it returns `analysis_allowed: false`,
 - Keep credentials outside Git. Use environment variables or the supported local encrypted vault.
 - Record a review date for decisions so the team can check outcomes.
 
-Read [Onboarding](ONBOARDING.md) for setup details, [Operating Loop](00_HARNESS_CORE/OPERATING_LOOP.md) for the recurring workflow, [web analytics](packs/web-analytics/README.md) for source adapters, [Meta Ads](packs/meta-ads/README.md) for paid media boundaries, and the [backend adapter contract](packs/backend-mcp/README.md) for commerce data.
+Read [Onboarding](ONBOARDING.md) for setup details, [Operating Loop](src/product_os/kernel/00_HARNESS_CORE/OPERATING_LOOP.md) for the recurring workflow, [web analytics](src/product_os/kernel/packs/web-analytics/README.md) for source adapters, [Meta Ads](src/product_os/kernel/packs/meta-ads/README.md) for paid media boundaries, and the [backend adapter contract](src/product_os/kernel/packs/backend-mcp/README.md) for commerce data.
 
 Requires Python 3.10 or newer. `product-os setup` installs workspace dependencies.
 

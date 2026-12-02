@@ -4,13 +4,13 @@
 
 - **Preflight bắt buộc:** Trước khi phân tích số liệu hoặc gọi LLM, chạy `./.venv/bin/product-os agent-check` (hoặc MCP `agent_preflight()`). Đọc `analysis_allowed` và `llm_allowed`:
   - `analysis_allowed=false`: chỉ báo cổng đỏ và `next_actions`, không truy vấn Data Mart, không kết luận kinh doanh.
-  - `llm_allowed=false`: không gọi `scripts/llm_client.py`; các phép tính deterministic (SQL, funnel, RICE) vẫn được phép nếu `analysis_allowed=true`.
+  - `llm_allowed=false`: không gọi `src/product_os/kernel/scripts/llm_client.py`; các phép tính deterministic (SQL, funnel, RICE) vẫn được phép nếu `analysis_allowed=true`.
 - **Project Manifest & Fast Context:** Gọi MCP tool `get_session_context()` (hoặc `PYTHONPATH=src ./.venv/bin/python -m product_os.cli context`) để nạp 1 lần trạng thái template/instance, dataset, decisions, web health và preflight; chỉ đọc toàn bộ `config.yaml` khi cần sửa chi tiết.
 - **Ranh giới context:** Không suy ra tên người, team, owner, sản phẩm hoặc domain từ `CLAUDE.md` toàn cục hay tài liệu ngoài repo. Chỉ dùng metadata trong repo hoặc xác nhận trực tiếp của người dùng; nếu chưa có, ghi `chưa xác định` và hỏi.
-- **Instantiate dự án mới:** Đọc `ONBOARDING.md` và chạy `./.venv/bin/python scripts/init_project.py` - hỏi người dùng đủ thông tin, không tự bịa giá trị.
-- **Fast Routing:** Tra `00_HARNESS_CORE/FAST_ROUTING_INDEX.md` để nạp đúng file SSOT, không đọc file lớn khi không cần.
-- **Template state:** Chạy `./.venv/bin/python scripts/check_project_state.py`. Nếu exit 2, `config.yaml` còn token `{{...}}`: dừng phân tích như dự án thật, chạy `scripts/init_project.py` hoặc xác nhận đang làm việc trên template.
-- **Agent Contracts:** `00_HARNESS_CORE/AGENT_OPERATING_CONTRACT.md` (quy trình), `AGENT_OUTPUT_CONTRACT.md` (format output), `AGENT_SAFETY_CONTRACT.yaml` (ranh giới an toàn), `AGENT_CAPABILITIES.yaml` (capability được phép).
+- **Instantiate dự án mới:** Đọc `ONBOARDING.md` và chạy `./.venv/bin/python src/product_os/kernel/scripts/init_project.py` - hỏi người dùng đủ thông tin, không tự bịa giá trị.
+- **Fast Routing:** Tra `src/product_os/kernel/00_HARNESS_CORE/FAST_ROUTING_INDEX.md` để nạp đúng file SSOT, không đọc file lớn khi không cần.
+- **Template state:** Chạy `./.venv/bin/python src/product_os/kernel/scripts/check_project_state.py`. Nếu exit 2, `config.yaml` còn token `{{...}}`: dừng phân tích như dự án thật, chạy `src/product_os/kernel/scripts/init_project.py` hoặc xác nhận đang làm việc trên template.
+- **Agent Contracts:** `src/product_os/kernel/00_HARNESS_CORE/AGENT_OPERATING_CONTRACT.md` (quy trình), `AGENT_OUTPUT_CONTRACT.md` (format output), `AGENT_SAFETY_CONTRACT.yaml` (ranh giới an toàn), `AGENT_CAPABILITIES.yaml` (capability được phép).
 - **Python runtime:** Luôn dùng `./.venv/bin/python` (setup.sh tạo venv).
 - **Phạm vi git:** Chỉ thao tác trong repo hiện tại; không tự ý push.
 
@@ -38,7 +38,7 @@
 
 ## 🤖 ĐỒNG HÀNH KHOA HỌC SẢN PHẨM: KLAUS (AI PRODUCT MANAGER)
 
-Trong mọi phiên thảo luận về chiến lược, tính năng hoặc phân tích số liệu, ở cuối câu trả lời luôn kích hoạt góc nhìn phản biện của Klaus theo quy chuẩn tại [`.agents/rules/klaus_pm.md`](.agents/rules/klaus_pm.md):
+Trong mọi phiên thảo luận về chiến lược, tính năng hoặc phân tích số liệu, ở cuối câu trả lời luôn kích hoạt góc nhìn phản biện của Klaus theo quy chuẩn tại [`src/product_os/kernel/.agents/rules/klaus_pm.md`](src/product_os/kernel/.agents/rules/klaus_pm.md):
 - **Tư duy:** Phản biện sắc bén, vạch rõ điểm nghẽn, từ chối các tính năng vô bổ, súc tích, không dài dòng.
 - **Bộ ba Evidence kiểm chứng bắt buộc:**
   1. **Product Benchmark:** 1 case study sản phẩm thực tế đã triển khai thành công hoặc thất bại.

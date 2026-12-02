@@ -9,25 +9,25 @@ kho tri thức Markdown có cấu trúc + Data Mart SQLite cục bộ + AI Produ
 1. `CODEBASE_MANIFEST.md` - bản đồ toàn cảnh và ranh giới Kernel/Domain Pack.
 2. `config.yaml` - Project Manifest: điền khi instantiate cho dự án mới.
 3. `AGENTS.md` - quy tắc vận hành bắt buộc cho AI Agent.
-4. `00_HARNESS_CORE/AGENT_OPERATING_CONTRACT.md` - quy trình và giới hạn hành động của agent.
+4. `src/product_os/kernel/00_HARNESS_CORE/AGENT_OPERATING_CONTRACT.md` - quy trình và giới hạn hành động của agent.
 5. `product-os agent-check` - preflight 11 cổng; đọc `analysis_allowed` trước khi phân tích.
 
 ## Cấu trúc chính
 
-- `00_HARNESS_CORE/` - hiến pháp tư duy, evidence contract, agent contracts, knowledge registry.
-- `01_STRATEGIC_PLAN/STRATEGY_TEMPLATE.md` - template OKR/chiến lược.
-- `02_FRAMEWORKS/` - JTBD, First Principles, 4 Zones, Critical Thinking.
-- `03_SKILLS/reporting-guidelines.md` - chuẩn trình bày báo cáo.
-- `05_DOMAINS/` - slot tài liệu theo mảng sản phẩm.
-- `06_PRD_SPECS/` - PRD master template 7 phần.
-- `07_ANALYTICS/` - SQLite Data Mart (schema.sql, init_db.py, data_dictionary.md).
-- `08_DECISION_LOG/` - decision log + incubator backlog.
-- `scripts/` - CLI tools: agent_check (preflight), eval_routes (eval gate), check_contracts (contract integrity),
+- `src/product_os/kernel/00_HARNESS_CORE/` - hiến pháp tư duy, evidence contract, agent contracts, knowledge registry.
+- `src/product_os/kernel/01_STRATEGIC_PLAN/STRATEGY_TEMPLATE.md` - template OKR/chiến lược.
+- `src/product_os/kernel/02_FRAMEWORKS/` - JTBD, First Principles, 4 Zones, Critical Thinking.
+- `src/product_os/kernel/03_SKILLS/reporting-guidelines.md` - chuẩn trình bày báo cáo.
+- `src/product_os/kernel/05_DOMAINS/` - slot tài liệu theo mảng sản phẩm.
+- `src/product_os/kernel/06_PRD_SPECS/` - PRD master template 7 phần.
+- `src/product_os/kernel/07_ANALYTICS/` - SQLite Data Mart (schema.sql, init_db.py, data_dictionary.md).
+- `src/product_os/kernel/08_DECISION_LOG/` - decision log + incubator backlog.
+- `src/product_os/kernel/scripts/` - CLI tools: agent_check (preflight), eval_routes (eval gate), check_contracts (contract integrity),
   query_analytics, prioritize_initiatives (RICE), track_decisions (closed-loop), validate_evidence,
   check_knowledge_freshness, check_knowledge_conflicts, guard_vocabulary, llm_client (eval gate),
   lib/ab_test_evaluator.
-- `packs/` + `_template_pack/` - domain pack: glossary, funnel, data adapter riêng.
-- `.agents/` - rules và skills của Klaus (AI PM).
+- `src/product_os/kernel/packs/` + `src/product_os/kernel/_template_pack/` - domain pack: glossary, funnel, data adapter riêng.
+- `src/product_os/kernel/.agents/` - rules và skills của Klaus (AI PM).
 
 ## Quy tắc cứng
 

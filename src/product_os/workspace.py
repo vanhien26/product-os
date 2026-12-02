@@ -1,7 +1,11 @@
 """Workspace resolution dùng chung cho CLI và MCP server.
 
-Workspace = thư mục chứa config.yaml + 07_ANALYTICS/.
-Tìm theo thứ tự: root_arg > $PRODUCT_OS_ROOT > ./product-os > .
+Workspace = thư mục instance chứa config.yaml + 07_ANALYTICS/ (thường là
+.product-os/ do `product-os init` tạo). Kernel (code + SSOT) nằm trong
+package product_os.kernel và được resolve riêng.
+
+Tìm theo thứ tự: root_arg > $PRODUCT_OS_WORKSPACE > $PRODUCT_OS_ROOT >
+./.product-os > ./product-os > . > kernel (dev/self-host).
 """
 
 import json
@@ -13,17 +17,28 @@ from typing import Optional
 
 import yaml
 
+KERNEL_ROOT = Path(__file__).resolve().parent / "kernel"
+
+
+def _is_workspace(c: Path) -> bool:
+    return (c / "config.yaml").is_file() and (c / "07_ANALYTICS").is_dir()
+
 
 def find_workspace(root_arg: str = "") -> Optional[Path]:
     candidates = []
     if root_arg:
         candidates.append(Path(root_arg))
-    if os.environ.get("PRODUCT_OS_ROOT"):
-        candidates.append(Path(os.environ["PRODUCT_OS_ROOT"]))
-    candidates += [Path.cwd() / "product-os", Path.cwd()]
+    for var in ("PRODUCT_OS_WORKSPACE", "PRODUCT_OS_ROOT"):
+        if os.environ.get(var):
+            candidates.append(Path(os.environ[var]))
+    cwd = Path.cwd().resolve()
+    candidates += [cwd / ".product-os", cwd / "product-os", cwd]
+    # Dev/self-host: chỉ fallback kernel khi cwd nằm trong repo checkout chứa nó
+    if KERNEL_ROOT.is_relative_to(cwd):
+        candidates.append(KERNEL_ROOT)
     for c in candidates:
         c = c.expanduser().resolve()
-        if (c / "config.yaml").is_file() and (c / "07_ANALYTICS").is_dir():
+        if _is_workspace(c):
             return c
     return None
 

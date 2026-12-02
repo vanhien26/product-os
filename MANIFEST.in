@@ -1,0 +1,8 @@
+recursive-include src/product_os/kernel *
+global-exclude *.pyc
+global-exclude *.pyo
+global-exclude *.sqlite
+global-exclude *.sqlite-*
+prune src/product_os/kernel/07_ANALYTICS/data
+exclude src/product_os/kernel/00_HARNESS_CORE/knowledge_freshness.json
+exclude src/product_os/kernel/00_HARNESS_CORE/knowledge_freshness.md

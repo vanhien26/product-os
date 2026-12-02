@@ -55,22 +55,23 @@ if [ ! -x ".venv/bin/product-os" ]; then
     exit 1
 fi
 
-chmod +x scripts/*.py scripts/lib/*.py 07_ANALYTICS/*.py 2>/dev/null || true
+KERNEL=src/product_os/kernel
+chmod +x $KERNEL/scripts/*.py $KERNEL/scripts/lib/*.py $KERNEL/07_ANALYTICS/*.py 2>/dev/null || true
 
 echo "[*] Khởi tạo cơ sở dữ liệu phân tích SQLite (chế độ empty)..."
-$VPY 07_ANALYTICS/init_db.py
+$VPY $KERNEL/07_ANALYTICS/init_db.py
 
 echo "[*] Chạy thử nghiệm truy vấn (sẽ báo EMPTY vì chưa có data)..."
-$VPY scripts/query_analytics.py --summary || true
+$VPY $KERNEL/scripts/query_analytics.py --summary || true
 
 echo "[*] Kiểm tra vocabulary guard..."
-$VPY scripts/guard_vocabulary.py --all
+$VPY $KERNEL/scripts/guard_vocabulary.py --all
 
 echo "[*] Kiểm tra entrypoint product-os..."
 .venv/bin/product-os context >/dev/null 2>&1 && echo "  [OK] product-os context" || { echo "[!] product-os context lỗi"; exit 1; }
 
 echo "[*] Chạy agent preflight..."
-$VPY scripts/agent_check.py --report
+$VPY $KERNEL/scripts/agent_check.py --report
 
 echo "========================================================================"
 echo " PRODUCT OS TEMPLATE ĐÃ CÀI ĐẶT XONG."
@@ -78,8 +79,8 @@ echo "========================================================================"
 echo "Lưu ý: preflight báo NOT READY là đúng với template (config còn token, dataset empty)."
 echo "Bước tiếp theo:"
 echo "  1. Điền config.yaml (Project Manifest) hoặc chạy: .venv/bin/product-os intake"
-echo "  2. Tạo domain pack trong packs/ (xem _template_pack/README.md)"
-echo "  3. Nạp dữ liệu thật qua data adapter -> 07_ANALYTICS/data/analytics.sqlite"
-echo "  4. Demo nhanh: $VPY 07_ANALYTICS/init_db.py --reset --sample"
+echo "  2. Tạo domain pack trong src/product_os/kernel/packs/ (xem src/product_os/kernel/_template_pack/README.md)"
+echo "  3. Nạp dữ liệu thật qua data adapter -> src/product_os/kernel/07_ANALYTICS/data/analytics.sqlite"
+echo "  4. Demo nhanh: $VPY $KERNEL/07_ANALYTICS/init_db.py --reset --sample"
 echo "  5. Trước khi phân tích: .venv/bin/product-os agent-check"
-echo "  6. Cài hook chặn từ ngữ: $VPY scripts/guard_vocabulary.py --install-hook"
+echo "  6. Cài hook chặn từ ngữ: $VPY $KERNEL/scripts/guard_vocabulary.py --install-hook"
