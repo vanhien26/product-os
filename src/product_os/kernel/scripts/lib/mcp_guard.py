@@ -81,6 +81,7 @@ def check_ads_action(
     target_status: str = "PAUSED",
     approved_by_user: bool = False,
     platform: str = "meta_ads",
+    landing_url: str = "",
 ) -> dict:
     """Kiểm tra policy an toàn trước khi thực thi một hành động Ads qua MCP.
 
@@ -150,6 +151,26 @@ def check_ads_action(
             False,
             f"Target '{target_id}' vừa được chỉnh sửa trong {cooldown_h}h gần nhất (cooldown bảo vệ Learning Phase).",
         )
+
+    if landing_url and action in ("create_campaign", "create_adset", "create_ad", "update_budget", "activate_campaign"):
+        try:
+            from product_os.ads_seo import inspect_landing_page
+        except ImportError:
+            import sys as _sys
+            _src = str(Path(__file__).resolve().parents[3])
+            if _src not in _sys.path:
+                _sys.path.insert(0, _src)
+            from product_os.ads_seo import inspect_landing_page
+        lp = inspect_landing_page(ws, landing_url)
+        if not lp["healthy"]:
+            issues_str = ", ".join(
+                [str(i.get("code") or "issue") for i in lp["scan_issues"]]
+                + [f"CWV_POOR:{m}" for m in lp["poor_cwv"]]
+            )
+            return _finish(
+                False,
+                f"LANDING_PAGE_UNHEALTHY ({landing_url}): {issues_str}. Cần sửa trang đích trước khi chi thêm tiền Ads.",
+            )
 
     if not approved_by_user:
         return _finish(

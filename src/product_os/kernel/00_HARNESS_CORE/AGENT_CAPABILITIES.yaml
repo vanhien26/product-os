@@ -244,3 +244,16 @@ capabilities:
     verification:
       - Chỉ chạy ingest khi nguồn dữ liệu đã cấu hình
       - Không ghi đè dataset khi đang ở chế độ sample
+
+  # --- GSC Growth & Refresh / IndexNow ---
+  notify_indexnow:
+    purpose: Ping IndexNow (api.indexnow.org) với URL mới/sửa để nhanh vào chỉ mục Bing và hệ sinh thái AI Search dùng Bing
+    entrypoint: scripts/notify_indexnow.py
+    read_only: false
+    requires_approval: true
+    external_write: true
+    sources:
+      - reports/web_scan.json
+    verification:
+      - Host phải có file key khớp --key tại keyLocation trước khi ping
+      - Chỉ gửi URL cùng host; batch <= 10000 URL/request

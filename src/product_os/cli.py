@@ -141,6 +141,14 @@ INGEST_SCRIPTS = {
 }
 
 
+def cmd_notify_indexnow(root: str, rest: list) -> int:
+    """Ping IndexNow với URL mới/sửa (Bing + AI search ecosystem)."""
+    ws = ws_or_fail(root)
+    if not ws:
+        return 1
+    return run_script(ws, "scripts/notify_indexnow.py", rest)
+
+
 def cmd_ingest(root: str, rest: list) -> int:
     ws = ws_or_fail(root)
     if not ws:
@@ -264,6 +272,7 @@ DISPATCH = {
     "agent-check": lambda root, rest: cmd_passthrough(root, "scripts/agent_check.py", rest),
     "eval-routes": lambda root, rest: cmd_passthrough(root, "scripts/eval_routes.py", rest),
     "mcp": lambda root, rest: cmd_mcp(root, rest),
+    "notify-indexnow": cmd_notify_indexnow,
     "ui": cmd_ui,
 }
 
@@ -278,6 +287,7 @@ USAGE = """product-os - Product OS CLI
   loop [--ingest|--inspect N|--audit|--knowledge|--cwv|--dashboard|--all]  Chạy 1 chu kỳ Operating Loop
   review-web [args]                            Tạo lại review từ scan và GSC hiện có
   ingest <ga4|gsc|gsc-inspect|gtm|ga4-csv|gsc-csv|ai-citations-csv|meta-ads|meta-ads-csv|google-ads|google-ads-csv|commerce-csv> [args]  Nạp dữ liệu
+  notify-indexnow --host H --key K <--urls|--url-file|--from-scan> [--dry-run]  Ping IndexNow (Bing/AI search)
   dashboard [args]                             Sinh dashboard.html
   query [args]                                 Truy vấn data mart
   decide [args]                                Decision log (track_decisions.py)

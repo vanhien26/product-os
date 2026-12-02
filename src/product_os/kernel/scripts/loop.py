@@ -208,6 +208,22 @@ def evaluate_ads_signals(conn: sqlite3.Connection, benchmarks_path: Path) -> lis
         signals.append(
             f"LOW_BLENDED_ROAS: True Blended ROAS ({blended_roas:.2f}x) thấp hơn ngưỡng mục tiêu ({float(target_roas):.2f}x)"
         )
+
+    try:
+        import sys as _s
+        _src = str(Path(__file__).resolve().parents[3])
+        if _src not in _s.path:
+            _s.path.insert(0, _src)
+        from product_os.ads_seo import analyze_paid_organic_overlap
+        ov = analyze_paid_organic_overlap(conn, top_rank_threshold=3.0, limit=5)
+        if ov["overlap_count"] > 0:
+            kws = ", ".join(o["keyword"] for o in ov["overlaps"][:3])
+            signals.append(
+                f"PAID_ORGANIC_OVERLAP: {ov['overlap_count']} từ khóa Top 3 Organic vẫn đang chạy Ads ({kws}) - kiểm tra cannibalization"
+            )
+    except Exception:
+        pass
+
     return signals
 
 

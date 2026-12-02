@@ -25,6 +25,10 @@ Tools:
   audit_seo              - lệnh audit-seo: brief technical + index + CWV
   check_funnel           - lệnh check-funnel: funnel summary + điểm rớt CVR
   draft_prd              - lệnh draft-prd: trả PRD template + hướng dẫn
+  find_seo_cannibalization - keyword có >=2 URL cùng nhận traffic (GSC)
+  find_striking_distance - keyword hạng 4-20 CTR thấp (quick win SEO)
+  find_content_decay     - URL tụt clicks/position 2 kỳ 28 ngày (Content Refresh)
+  generate_content_brief - dàn ý bài viết từ GSC keywords + memory insights
 """
 
 import json
@@ -265,9 +269,10 @@ def check_ads_action_guard(
     target_status: str = "PAUSED",
     approved_by_user: bool = False,
     platform: str = "meta_ads",
+    landing_url: str = "",
 ) -> dict:
     """Chốt chặn an toàn bắt buộc trước khi thực thi hành động Ads (Meta/Google)
-    qua MCP. platform: 'meta_ads' | 'google_ads'."""
+    qua MCP. platform: 'meta_ads' | 'google_ads'. Có kiểm tra sức khỏe landing_url."""
     ws = _ws()
     for lib_dir in (ws / "scripts" / "lib", Path(__file__).resolve().parents[2] / "scripts" / "lib"):
         if lib_dir.is_dir() and str(lib_dir) not in sys.path:
@@ -283,7 +288,82 @@ def check_ads_action_guard(
         target_status=target_status,
         approved_by_user=approved_by_user,
         platform=platform,
+        landing_url=landing_url,
     )
+
+
+@mcp.tool()
+def analyze_paid_organic_overlap(top_rank_threshold: float = 3.0, limit: int = 20) -> dict:
+    """Đối chiếu từ khóa Top Organic (GSC) với chiến dịch Ads đang chi tiền
+    để phát hiện nguy cơ ăn mòn từ khóa (Paid vs Organic cannibalization)."""
+    conn = _db()
+    from .ads_seo import analyze_paid_organic_overlap as _analyze
+    res = _analyze(conn, top_rank_threshold=top_rank_threshold, limit=limit)
+    conn.close()
+    return res
+
+
+@mcp.tool()
+def check_search_updates(days: int = 30) -> dict:
+    """Lấy danh sách Google Core/Spam/Ranking updates gần đây từ Google Search Status Dashboard
+    để đối chiếu trước khi kết luận nguyên nhân tụt traffic GSC."""
+    from .ads_seo import fetch_google_search_updates
+    return fetch_google_search_updates(days=days)
+
+
+@mcp.tool()
+def find_seo_cannibalization(days: int = 28, min_impressions: int = 10,
+                             limit: int = 50) -> dict:
+    """Keyword có >=2 URL cùng nhận impressions/clicks (GSC cannibalization).
+    Cần gộp intent, canonical hoặc 301 về 1 URL đích."""
+    conn = _db()
+    from .gsc_growth import find_seo_cannibalization as _find
+    res = _find(conn, days=days, min_impressions=min_impressions, limit=limit)
+    conn.close()
+    return res
+
+
+@mcp.tool()
+def find_striking_distance(days: int = 28, min_position: float = 4.0,
+                           max_position: float = 20.0, min_impressions: int = 100,
+                           max_ctr_pct: float = 0.0, limit: int = 50) -> dict:
+    """Keyword hạng 4-20, impressions cao nhưng CTR thấp hơn kỳ vọng vị trí.
+    Quick win SEO: sửa title/meta + internal link trước khi viết content mới.
+    max_ctr_pct=0 nghĩa là chỉ dùng benchmark CTR theo vị trí."""
+    conn = _db()
+    from .gsc_growth import find_striking_distance as _find
+    res = _find(
+        conn, days=days, min_position=min_position, max_position=max_position,
+        min_impressions=min_impressions,
+        max_ctr_pct=max_ctr_pct if max_ctr_pct > 0 else None, limit=limit,
+    )
+    conn.close()
+    return res
+
+
+@mcp.tool()
+def find_content_decay(window_days: int = 28, min_clicks_drop_pct: float = 30.0,
+                       limit: int = 50) -> dict:
+    """URL tụt clicks/position giữa 2 kỳ 28 ngày -> ưu tiên Content Refresh.
+    demand_collapse_suspected=true nghĩa là impressions sập - check
+    check_search_updates trước khi kết luận do content."""
+    conn = _db()
+    from .gsc_growth import find_content_decay as _find
+    res = _find(conn, window_days=window_days,
+                min_clicks_drop_pct=min_clicks_drop_pct, limit=limit)
+    conn.close()
+    return res
+
+
+@mcp.tool()
+def generate_content_brief(topic: str, feature_key: str = "", days: int = 28) -> dict:
+    """Dàn ý bài viết bám sát câu hỏi tìm kiếm thật (GSC) + nỗi đau khách hàng
+    trong Hybrid Memory. Truyền feature_key để lọc insight theo feature."""
+    conn = _db()
+    from .gsc_growth import generate_content_brief as _brief
+    res = _brief(conn, topic=topic, feature_key=feature_key, days=days)
+    conn.close()
+    return res
 
 
 @mcp.tool()

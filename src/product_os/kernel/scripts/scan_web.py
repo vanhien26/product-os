@@ -150,6 +150,7 @@ class PageParser(HTMLParser):
         self.jsonld_text = ""
         self.jsonld_blocks = 0
         self.invalid_jsonld = 0
+        self.jsonld_objects = []
         self.word_count = 0
         self._word_buf = []
         self._skip_depth = 0
@@ -261,7 +262,8 @@ class PageParser(HTMLParser):
         elif tag == "script":
             if self.in_jsonld:
                 try:
-                    json.loads(self.jsonld_text)
+                    parsed_ld = json.loads(self.jsonld_text)
+                    self.jsonld_objects.append(parsed_ld)
                 except json.JSONDecodeError:
                     self.invalid_jsonld += 1
                 self.in_jsonld = False
@@ -294,6 +296,69 @@ class PageParser(HTMLParser):
             self.inline_style_bytes += len(data.encode("utf-8", errors="ignore"))
         if self._skip_depth == 0 and not self.in_jsonld:
             self._word_buf.append(data)
+
+
+def _flatten_jsonld_items(objects):
+    items = []
+    for obj in objects:
+        if isinstance(obj, list):
+            items.extend(x for x in obj if isinstance(x, dict))
+        elif isinstance(obj, dict):
+            if isinstance(obj.get("@graph"), list):
+                items.extend(x for x in obj["@graph"] if isinstance(x, dict))
+            else:
+                items.append(obj)
+    return items
+
+
+def check_schema_eeat(jsonld_objects, url):
+    """Kiểm tra độ đầy đủ thuộc tính E-E-A-T / GEO của Schema.org JSON-LD."""
+    items = _flatten_jsonld_items(jsonld_objects)
+    types = []
+    findings = []
+    for item in items:
+        raw_t = item.get("@type")
+        t_list = raw_t if isinstance(raw_t, list) else ([raw_t] if raw_t else [])
+        for t in t_list:
+            if t not in types:
+                types.append(t)
+        t_set = set(t_list)
+        if t_set & {"Article", "BlogPosting", "NewsArticle"}:
+            missing = [k for k in ("author", "datePublished") if not item.get(k)]
+            if not (item.get("dateModified") or item.get("datePublished")):
+                missing.append("dateModified")
+            if missing:
+                findings.append(issue(
+                    "incomplete_schema_article", url,
+                    f"Schema Article thiếu: {', '.join(dict.fromkeys(missing))}",
+                    "Bổ sung author và datePublished/dateModified để tăng tín hiệu E-E-A-T cho Search & AI.",
+                    "low",
+                ))
+        if "Product" in t_set:
+            missing = [k for k in ("name", "offers") if not item.get(k)]
+            if missing:
+                findings.append(issue(
+                    "incomplete_schema_product", url,
+                    f"Schema Product thiếu: {', '.join(missing)}",
+                    "Bổ sung name và offers (giá, tình trạng hàng) cho rich results & AI shopping.",
+                    "medium",
+                ))
+        if t_set & {"Organization", "LocalBusiness"}:
+            if not item.get("sameAs"):
+                findings.append(issue(
+                    "incomplete_schema_org", url,
+                    "Schema Organization thiếu sameAs",
+                    "Thêm sameAs liên kết hồ sơ mạng xã hội/Wikipedia chính thức để AI xác thực thực thể.",
+                    "low",
+                ))
+        if "FAQPage" in t_set and not item.get("mainEntity"):
+            findings.append(issue(
+                "incomplete_schema_faq", url,
+                "Schema FAQPage thiếu mainEntity",
+                "Thêm danh sách Question/Answer vào mainEntity.",
+                "low",
+            ))
+    return types, findings
 
 
 def issue(code, url, evidence, fix, severity="medium"):
@@ -383,6 +448,9 @@ def audit_page(url, status, headers, body):
     if page.invalid_jsonld:
         findings.append(issue("invalid_jsonld", url, f"{page.invalid_jsonld} khối JSON-LD không parse được",
                               "Sửa cú pháp JSON-LD, rồi kiểm tra loại schema và nội dung hiển thị.", "medium"))
+    schema_types, schema_findings = check_schema_eeat(page.jsonld_objects, url)
+    record["schema_types"] = schema_types
+    findings.extend(schema_findings)
     if not page.canonical:
         findings.append(issue("missing_canonical", url, "Không có rel=canonical",
                               "Xác nhận URL chuẩn và thêm canonical nếu có nguy cơ nội dung trùng lặp.", "review"))

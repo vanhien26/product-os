@@ -79,7 +79,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Preflight trước khi phân tích** | `product-os agent-check` / `scripts/agent_check.py` | Chạy 11 cổng: context, dataset, MCP, CLI, eval routing, freshness, capability, safety, evidence, docs, skills. `analysis_allowed=false` thì dừng, không kết luận số liệu. |
 | **MCP server (agent "Product OS")** | `product-os mcp` | Stdio MCP server expose tools query + command (audit_seo, check_funnel, draft_prd), xem bảng MCP bên dưới. |
 
-## MCP tools (16)
+## MCP tools (27)
 
 | Tool | Mục đích |
 |---|---|
@@ -92,7 +92,13 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | `query_search` | Top keywords GSC theo impressions: clicks, impressions, ctr, position trung bình. |
 | `query_commerce` | Doanh thu backend theo source (woocommerce/haravan/sapo...) để đối soát GA4. |
 | `query_ads` | Chi tiêu Meta Ads theo campaign và đối soát True Blended ROAS với backend. |
-| `check_ads_action_guard` | Chốt chặn bắt buộc trước khi thực thi hành động Ads (Meta/Google) qua MCP; tham số `platform` chọn nguồn guardrails. |
+| `check_ads_action_guard` | Chốt chặn bắt buộc trước khi thực thi hành động Ads (Meta/Google) qua MCP; tham số `platform` chọn nguồn guardrails, `landing_url` kiểm tra sức khỏe trang đích. |
+| `analyze_paid_organic_overlap` | Đối chiếu từ khóa Top Organic (GSC) với chiến dịch Ads đang chi tiền để phát hiện nguy cơ ăn mòn traffic. |
+| `check_search_updates` | Lấy danh sách Google Core/Spam/Ranking updates gần đây từ Google Search Status Dashboard. |
+| `find_seo_cannibalization` | Keyword có >=2 URL cùng nhận traffic (GSC) -> gộp intent/canonical/301. Module `product_os.gsc_growth`. |
+| `find_striking_distance` | Keyword hạng 4-20, impressions cao, CTR thấp hơn benchmark vị trí -> quick win title/meta/internal link. |
+| `find_content_decay` | URL tụt clicks/position giữa 2 kỳ 28 ngày -> Content Refresh; `demand_collapse_suspected` cảnh báo check algorithm update trước. |
+| `generate_content_brief` | Dàn ý bài viết từ GSC keywords thật + `recall_memory` insights theo topic/feature_key; output outline sections + internal links + cannibalization warnings. |
 | `list_decisions` | Decision audit trail. Lọc theo `IN_PROGRESS`, `ACHIEVED`, `MISSED` hoặc tất cả. |
 | `log_decision` | Ghi quyết định mới vào decision audit trail (closed-loop) và đồng bộ Hybrid Memory. |
 | `log_insight` | Ghi nhận customer insight mới và gắn liên kết feature vào Hybrid Memory. |
@@ -102,7 +108,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | `query_index_coverage` | Tổng quan Index Coverage mới nhất từ `fact_index_daily`. |
 | `get_web_health_summary` | Tóm tắt web_scan.json và cwv.json trong reports/. |
 
-## CLI commands (24)
+## CLI commands (25)
 
 | Lệnh | Mục đích |
 |---|---|
@@ -114,7 +120,8 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | `product-os cwv` | Audit Core Web Vitals qua PSI API. |
 | `product-os loop` | Chạy một chu kỳ Operating Loop. |
 | `product-os review-web` | Tổng hợp scan và GSC thành review. |
-| `product-os ingest` | Nạp GA4/GSC/GTM/Meta Ads/commerce vào Data Mart. |
+| `product-os ingest` | Nạp GA4/GSC/GTM/Meta Ads/Google Ads/commerce vào Data Mart. |
+| `product-os notify-indexnow` | Ping IndexNow (api.indexnow.org) URL mới/sửa -> nhanh vào chỉ mục Bing + AI Search dùng Bing. Cần `--host --key` + `--urls/--url-file/--from-scan`; `--dry-run` để xem payload. |
 | `product-os dashboard` | Sinh dashboard HTML self-contained. |
 | `product-os query` | Truy vấn funnel, search, commerce, ads. |
 | `product-os decide` | Ghi và đối soát quyết định. |

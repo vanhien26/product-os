@@ -320,6 +320,78 @@ class TestMcpServer(unittest.TestCase):
         self.assertEqual(blocked_gads["platform"], "google_ads")
 
 
+class TestGscGrowth(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.db = Path(self.tmp) / "analytics.sqlite"
+        conn = sqlite3.connect(self.db)
+        conn.executescript(
+            (REPO_ROOT / "src/product_os/kernel/" "07_ANALYTICS" / "schema.sql")
+            .read_text(encoding="utf-8"))
+        conn.executemany(
+            "INSERT INTO fact_search_daily (date, keyword, clicks, impressions, ctr, position, page) "
+            "VALUES (date('now', ?), ?, ?, ?, ?, ?, ?)",
+            [
+                # Cannibalization: 1 keyword -> 2 URL cùng nhận traffic
+                ("-5 days", "vay tien online", 30, 900, 3.3, 6.0, "https://t.local/vay-online-a"),
+                ("-5 days", "vay tien online", 20, 700, 2.9, 7.5, "https://t.local/vay-online-b"),
+                # Striking distance: hạng ~10, impressions cao, CTR thấp
+                ("-5 days", "the tin dung la gi", 15, 5000, 0.3, 10.0, "https://t.local/the-tin-dung"),
+                # Decay: page A tụt clicks kỳ này vs kỳ trước
+                ("-40 days", "cach kiem tra cccd", 100, 2000, 5.0, 4.0, "https://t.local/cccd"),
+                ("-5 days", "cach kiem tra cccd", 40, 1800, 2.2, 8.0, "https://t.local/cccd"),
+                # Keyword informational cho brief
+                ("-5 days", "vay tien online la gi", 25, 3000, 0.8, 9.0, "https://t.local/vay-la-gi"),
+                ("-5 days", "cach vay tien online nhanh", 10, 1500, 0.7, 12.0, "https://t.local/vay-nhanh"),
+            ],
+        )
+        conn.commit()
+        conn.close()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _conn(self):
+        conn = sqlite3.connect(self.db)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def test_cannibalization_finds_multi_url_keyword(self):
+        from product_os.gsc_growth import find_seo_cannibalization
+        res = find_seo_cannibalization(self._conn(), days=28, min_impressions=10)
+        kws = {k["keyword"]: k for k in res["keywords"]}
+        self.assertIn("vay tien online", kws)
+        self.assertEqual(kws["vay tien online"]["url_count"], 2)
+        self.assertEqual(len(kws["vay tien online"]["pages"]), 2)
+
+    def test_striking_distance_finds_low_ctr_keyword(self):
+        from product_os.gsc_growth import find_striking_distance
+        res = find_striking_distance(self._conn(), days=28, min_impressions=100)
+        kws = {k["keyword"]: k for k in res["keywords"]}
+        self.assertIn("the tin dung la gi", kws)
+        self.assertGreater(kws["the tin dung la gi"]["ctr_gap_pct"], 0)
+        self.assertGreater(kws["the tin dung la gi"]["potential_clicks_lift"], 0)
+
+    def test_content_decay_detects_click_drop(self):
+        from product_os.gsc_growth import find_content_decay
+        res = find_content_decay(self._conn(), window_days=28, min_prev_clicks=10)
+        pages = {p["page"]: p for p in res["pages"]}
+        self.assertIn("https://t.local/cccd", pages)
+        self.assertGreater(pages["https://t.local/cccd"]["clicks_drop_pct"], 0)
+
+    def test_content_brief_assembles_outline(self):
+        from product_os.gsc_growth import generate_content_brief
+        res = generate_content_brief(self._conn(), topic="vay tien online", days=28)
+        self.assertEqual(res["topic"], "vay tien online")
+        self.assertGreater(res["data_sources"]["keywords_matched"], 0)
+        kws = [k["keyword"] for k in res["outline"]["title_suggestions"]]
+        self.assertTrue(any("vay" in k for k in kws))
+        self.assertIn("sections", res["outline"])
+        # Cannibalization warning phải bắt được cụm keyword trùng topic
+        self.assertTrue(any("vay tien online" == c["keyword"]
+                            for c in res["outline"]["cannibalization_warnings"]))
+
+
 class TestSecretsVault(unittest.TestCase):
     def test_encrypt_decrypt_mask_and_wrong_key(self):
         with tempfile.TemporaryDirectory() as tmp:
