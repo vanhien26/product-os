@@ -25,6 +25,7 @@ import json
 import sys
 import urllib.error
 import urllib.request
+from urllib.parse import urlparse
 from pathlib import Path
 
 import sys as _s; _s.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -32,6 +33,18 @@ from _ws import WS_ROOT
 
 INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow"
 BATCH_LIMIT = 10_000
+
+
+def _hostname(url_or_host: str) -> str:
+    """Trả hostname lowercase đã parse - tránh bypass substring
+    (vd example.com.attacker.com không được tính là example.com)."""
+    s = url_or_host.strip().lower()
+    if "://" not in s:
+        s = "//" + s
+    try:
+        return (urlparse(s).hostname or "").lower()
+    except ValueError:
+        return ""
 
 ROOT = WS_ROOT
 SCAN_PATH = ROOT / "reports" / "web_scan.json"
@@ -124,8 +137,9 @@ def main() -> int:
         print("[!] Không thu thập được URL nào.")
         return 1
 
-    # IndexNow yêu cầu mọi URL cùng host
-    foreign = [u for u in urls if f"://{host}" not in u.lower()]
+    # IndexNow yêu cầu mọi URL cùng host - so hostname đã parse, không substring
+    host_h = _hostname(host)
+    foreign = [u for u in urls if _hostname(u) != host_h]
     if foreign:
         print(f"[!] {len(foreign)} URL không thuộc host {host}, loại bỏ:")
         for u in foreign[:5]:
