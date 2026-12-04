@@ -7,7 +7,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -55,8 +55,14 @@ class TestAdsSeoGuardAndOverlap(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_landing_page_guard_blocks_unhealthy_url_and_allows_healthy(self):
+        now_iso = datetime.now(timezone.utc).isoformat()
         (self.ws / "reports" / "web_scan.json").write_text(
             json.dumps({
+                "scanned_at": now_iso,
+                "pages": [
+                    {"url": "https://example.com/giay-chay-bo", "status": 200},
+                    {"url": "https://example.com/broken-lp", "status": 500},
+                ],
                 "issues": [
                     {
                         "code": "http_error",
@@ -70,7 +76,13 @@ class TestAdsSeoGuardAndOverlap(unittest.TestCase):
         )
         (self.ws / "reports" / "cwv.json").write_text(
             json.dumps({
+                "generated_at": now_iso,
                 "results": [
+                    {
+                        "ok": True,
+                        "url": "https://example.com/giay-chay-bo",
+                        "lab": {"lcp": {"verdict": "good"}},
+                    },
                     {
                         "ok": True,
                         "url": "https://example.com/slow-lp",
@@ -110,11 +122,56 @@ class TestAdsSeoGuardAndOverlap(unittest.TestCase):
         )
         self.assertTrue(allowed["allowed"])
 
+    def test_landing_page_guard_unknown_blocks_without_data(self):
+        # Không có report nào -> UNKNOWN -> block (fail-closed)
+        blocked = mcp_server.check_ads_action_guard(
+            action="create_campaign",
+            target_id="camp_x",
+            target_status="PAUSED",
+            approved_by_user=True,
+            landing_url="https://example.com/bat-ky",
+        )
+        self.assertFalse(blocked["allowed"])
+        self.assertIn("LANDING_PAGE_UNKNOWN", blocked["reason"])
+
+        # Report cũ (stale) -> vẫn UNKNOWN, không được coi là healthy
+        stale = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+        (self.ws / "reports").mkdir(parents=True, exist_ok=True)
+        (self.ws / "reports" / "web_scan.json").write_text(
+            json.dumps({"scanned_at": stale, "pages": [], "issues": []}),
+            encoding="utf-8",
+        )
+        lp = ads_seo.inspect_landing_page(self.ws, "https://example.com/bat-ky")
+        self.assertEqual(lp["status"], "UNKNOWN")
+        self.assertFalse(lp["healthy"])
+
     def test_paid_organic_overlap_detects_top_rank_cannibalization(self):
         res = mcp_server.analyze_paid_organic_overlap(top_rank_threshold=3.0)
         self.assertEqual(res["overlap_count"], 1)
-        self.assertEqual(res["overlaps"][0]["keyword"], "giay chay bo")
-        self.assertEqual(res["overlaps"][0]["ad_spend"], 500000.0)
+        ov = res["overlaps"][0]
+        self.assertEqual(ov["keyword"], "giay chay bo")
+        self.assertEqual(ov["ad_spend"], 500000.0)
+        self.assertIn(ov["match_type"], ("phrase", "token_overlap", "exact"))
+        self.assertIn(ov["confidence"], ("high", "medium", "low"))
+
+    def test_overlap_window_excludes_stale_rows(self):
+        # Keyword + campaign CHỈ tồn tại trong dữ liệu cũ ngoài window -> không overlap
+        conn = sqlite3.connect(self.ws / "07_ANALYTICS" / "data" / "analytics.sqlite")
+        conn.execute(
+            "INSERT INTO fact_search_daily VALUES ('2020-01-01', 'tu khoa cu xyz', 50, 500, 1.0, 5.0, 'https://example.com/old')"
+        )
+        conn.execute(
+            "INSERT INTO fact_ads_daily (date, source, campaign_name, adset_name, spend) "
+            "VALUES ('2020-01-01', 'google_ads', 'Tu Khoa Cu XYZ', '', 999)"
+        )
+        conn.commit()
+        # MAX(date) vẫn là 2026-12-01 -> window 28 ngày loại data 2020
+        res = ads_seo.analyze_paid_organic_overlap(conn, days=28)
+        conn.close()
+        keywords = {o["keyword"] for o in res["overlaps"]}
+        self.assertNotIn("tu khoa cu xyz", keywords)
+        # dữ liệu mới vẫn overlap bình thường
+        self.assertEqual(res["overlap_count"], 1)
 
     def test_schema_eeat_completeness_and_search_updates_filter(self):
         html = """<!doctype html><html lang="vi"><head>

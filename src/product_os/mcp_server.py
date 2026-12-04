@@ -293,12 +293,15 @@ def check_ads_action_guard(
 
 
 @mcp.tool()
-def analyze_paid_organic_overlap(top_rank_threshold: float = 3.0, limit: int = 20) -> dict:
-    """Đối chiếu từ khóa Top Organic (GSC) với chiến dịch Ads đang chi tiền
-    để phát hiện nguy cơ ăn mòn từ khóa (Paid vs Organic cannibalization)."""
+def analyze_paid_organic_overlap(top_rank_threshold: float = 3.0, limit: int = 20,
+                                 days: int = 28) -> dict:
+    """Paid-Organic Overlap Signal: đối chiếu từ khóa Top Organic (GSC) với
+    chiến dịch Ads có chi tiêu trong `days` ngày gần nhất.
+    Tín hiệu giao thoa để review thủ công - không phải incremental ads value
+    và không đủ cơ sở kết luận cannibalization."""
     conn = _db()
     from .ads_seo import analyze_paid_organic_overlap as _analyze
-    res = _analyze(conn, top_rank_threshold=top_rank_threshold, limit=limit)
+    res = _analyze(conn, top_rank_threshold=top_rank_threshold, limit=limit, days=days)
     conn.close()
     return res
 

@@ -162,7 +162,7 @@ def check_ads_action(
                 _sys.path.insert(0, _src)
             from product_os.ads_seo import inspect_landing_page
         lp = inspect_landing_page(ws, landing_url)
-        if not lp["healthy"]:
+        if lp["status"] == "UNHEALTHY":
             issues_str = ", ".join(
                 [str(i.get("code") or "issue") for i in lp["scan_issues"]]
                 + [f"CWV_POOR:{m}" for m in lp["poor_cwv"]]
@@ -170,6 +170,14 @@ def check_ads_action(
             return _finish(
                 False,
                 f"LANDING_PAGE_UNHEALTHY ({landing_url}): {issues_str}. Cần sửa trang đích trước khi chi thêm tiền Ads.",
+            )
+        if lp["status"] == "UNKNOWN":
+            reasons_str = "; ".join(lp.get("reasons") or ["thiếu dữ liệu kiểm tra"])
+            return _finish(
+                False,
+                f"LANDING_PAGE_UNKNOWN ({landing_url}): {reasons_str}. "
+                "Chưa đủ bằng chứng trang đích khỏe - chạy scan_web + check_cwv "
+                "cho URL này hoặc yêu cầu approval đặc biệt trước khi chi tiền Ads.",
             )
 
     if not approved_by_user:
