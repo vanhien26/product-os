@@ -21,7 +21,7 @@ import sqlite3
 import time
 import webbrowser
 from collections import defaultdict, deque
-from datetime import datetime
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -253,24 +253,64 @@ def _get_data_health(ws: Path) -> dict[str, Any]:
 
 def _get_action_queue(ws: Path) -> dict[str, Any]:
     q = _read_json_file(ws / "reports" / "action_queue.json", {})
-    return {"website_url": q.get("website_url"), "scanned_at": q.get("scanned_at"),
-            "scope": q.get("scope"), "items": q.get("items", [])}
+    out = {"website_url": q.get("website_url"), "scanned_at": q.get("scanned_at"),
+           "scope": q.get("scope"), "items": q.get("items", [])}
+    conn = _connect_ro(ws)
+    if conn is not None:
+        try:
+            out["audit"] = [
+                dict(r) for r in conn.execute(
+                    "SELECT logged_at, item_index, item_label, changes, actor "
+                    "FROM action_queue_audit ORDER BY id DESC LIMIT 20")
+            ]
+        except sqlite3.Error:
+            pass
+        finally:
+            conn.close()
+    return out
 
 
-def _update_action_queue_item(ws: Path, index: int, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+def _update_action_queue_item(ws: Path, index: int, body: dict[str, Any],
+                              actor: str = "ui") -> tuple[int, dict[str, Any]]:
     path = ws / "reports" / "action_queue.json"
     q = _read_json_file(path, {})
     items = q.get("items") or []
     if not (0 <= index < len(items)):
         return 404, {"error": f"Item #{index} không tồn tại."}
     allowed = {"status", "owner", "review_date"}
+    item = items[index]
+    changes = []
     for k, v in body.items():
-        if k in allowed:
-            items[index][k] = v
+        if k in allowed and item.get(k) != v:
+            changes.append({"field": k, "old": item.get(k), "new": v})
+            item[k] = v
     q["items"] = items
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(q, ensure_ascii=False, indent=2), encoding="utf-8")
-    return 200, {"updated": index, "item": items[index]}
+
+    # Ghi audit trail vào data mart (bảng có thể chưa tồn tại trên workspace cũ)
+    if changes:
+        conn = _connect_rw(ws)
+        try:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS action_queue_audit (
+                       id INTEGER PRIMARY KEY AUTOINCREMENT,
+                       logged_at TEXT NOT NULL, item_index INTEGER NOT NULL,
+                       item_label TEXT DEFAULT '', changes TEXT NOT NULL,
+                       actor TEXT DEFAULT 'ui')""")
+            conn.execute(
+                "INSERT INTO action_queue_audit (logged_at, item_index, item_label, changes, actor) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (datetime.now(timezone.utc).isoformat(), index,
+                 str(item.get("title") or item.get("code") or item.get("url") or "")[:200],
+                 json.dumps(changes, ensure_ascii=False), actor))
+            conn.commit()
+        except sqlite3.Error:
+            pass
+        finally:
+            conn.close()
+
+    return 200, {"updated": index, "item": item, "changes": changes}
 
 
 def _get_prd(ws: Path) -> dict[str, Any]:
@@ -659,7 +699,8 @@ def make_handler(ws: Path, token: str):
                 except (TypeError, ValueError):
                     self._send_json(400, {"error": "Cần index (số thứ tự item)."})
                     return
-                code, res = _update_action_queue_item(ws, idx, body)
+                actor = self.client_address[0] if self.client_address else "ui"
+                code, res = _update_action_queue_item(ws, idx, body, actor=actor)
                 self._send_json(code, res)
                 return
 

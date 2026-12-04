@@ -152,6 +152,7 @@ def check_ads_action(
             f"Target '{target_id}' vừa được chỉnh sửa trong {cooldown_h}h gần nhất (cooldown bảo vệ Learning Phase).",
         )
 
+    lp_warning = ""
     if landing_url and action in ("create_campaign", "create_adset", "create_ad", "update_budget", "activate_campaign"):
         try:
             from product_os.ads_seo import inspect_landing_page
@@ -173,12 +174,22 @@ def check_ads_action(
             )
         if lp["status"] == "UNKNOWN":
             reasons_str = "; ".join(lp.get("reasons") or ["thiếu dữ liệu kiểm tra"])
-            return _finish(
-                False,
-                f"LANDING_PAGE_UNKNOWN ({landing_url}): {reasons_str}. "
-                "Chưa đủ bằng chứng trang đích khỏe - chạy scan_web + check_cwv "
-                "cho URL này hoặc yêu cầu approval đặc biệt trước khi chi tiền Ads.",
-            )
+            if delivery.get("allow_unverified_lp"):
+                # Escape hatch có chủ đích: user opt-in chấp nhận LP chưa verify.
+                # Vẫn bắt buộc approved_by_user + PAUSED; UNHEALTHY không bao giờ qua.
+                lp_warning = (
+                    f"LP_UNVERIFIED ({landing_url}): {reasons_str}. "
+                    "User đã opt-in allow_unverified_lp - chạy scan_web + check_cwv "
+                    "cho URL này trước khi activate campaign."
+                )
+            else:
+                return _finish(
+                    False,
+                    f"LANDING_PAGE_UNKNOWN ({landing_url}): {reasons_str}. "
+                    "Chưa đủ bằng chứng trang đích khỏe - chạy scan_web + check_cwv "
+                    "cho URL này, bật delivery_guardrails.allow_unverified_lp trong "
+                    "benchmarks.yaml, hoặc yêu cầu approval đặc biệt trước khi chi tiền Ads.",
+                )
 
     if not approved_by_user:
         return _finish(
@@ -186,4 +197,7 @@ def check_ads_action(
             "Thiếu xác nhận tường minh của người dùng (approved_by_user=True). Chỉ xuất bản nháp dry-run để duyệt.",
         )
 
-    return _finish(True, "Đạt toàn bộ điều kiện an toàn và đã có xác nhận người dùng.")
+    reason = "Đạt toàn bộ điều kiện an toàn và đã có xác nhận người dùng."
+    if lp_warning:
+        reason += f" CẢNH BÁO: {lp_warning}"
+    return _finish(True, reason)

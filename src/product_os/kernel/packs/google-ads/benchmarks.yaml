@@ -17,6 +17,7 @@ delivery_guardrails:
   min_weekly_conversions_for_learning: 15   # ~30 conversions/30 ngày để smart bidding ổn định
   cooldown_hours_between_edits: 48          # không sửa budget/targeting liên tiếp trong 48h
   max_budget_change_pct_per_edit: 20        # tránh reset learning period của smart bidding
+  allow_unverified_lp: false                # true = cho phép campaign PAUSED khi LP UNKNOWN (vẫn cần approved_by_user); UNHEALTHY luôn block
 
 creative_guardrails:
   # Google Ads không có frequency metric như Meta; theo dõi thay qua

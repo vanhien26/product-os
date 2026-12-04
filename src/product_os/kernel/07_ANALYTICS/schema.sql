@@ -247,3 +247,13 @@ CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
     summary,
     tokenize='unicode61'
 );
+
+-- Audit trail cho thay đổi action queue qua UI (ai đổi, field nào, giá trị cũ -> mới)
+CREATE TABLE IF NOT EXISTS action_queue_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    logged_at TEXT NOT NULL,
+    item_index INTEGER NOT NULL,
+    item_label TEXT DEFAULT '',
+    changes TEXT NOT NULL,          -- JSON array [{field, old, new}]
+    actor TEXT DEFAULT 'ui'
+);

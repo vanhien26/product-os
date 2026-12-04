@@ -145,6 +145,34 @@ class TestAdsSeoGuardAndOverlap(unittest.TestCase):
         self.assertEqual(lp["status"], "UNKNOWN")
         self.assertFalse(lp["healthy"])
 
+    def test_landing_page_guard_unverified_lp_opt_in(self):
+        # Opt-in allow_unverified_lp: UNKNOWN vẫn qua được NHƯNG phải approved + PAUSED,
+        # và reason phải kèm cảnh báo LP_UNVERIFIED.
+        bench = self.ws / "packs" / "meta-ads" / "benchmarks.yaml"
+        t = bench.read_text(encoding="utf-8")
+        bench.write_text(t.replace("allow_unverified_lp: false",
+                                    "allow_unverified_lp: true"), encoding="utf-8")
+
+        res = mcp_server.check_ads_action_guard(
+            action="create_campaign",
+            target_id="camp_q",
+            target_status="PAUSED",
+            approved_by_user=True,
+            landing_url="https://example.com/chua-kiem-tra",
+        )
+        self.assertTrue(res["allowed"])
+        self.assertIn("LP_UNVERIFIED", res["reason"])
+
+        # Vẫn chặn khi thiếu approved_by_user
+        res2 = mcp_server.check_ads_action_guard(
+            action="create_campaign",
+            target_id="camp_q2",
+            target_status="PAUSED",
+            approved_by_user=False,
+            landing_url="https://example.com/chua-kiem-tra",
+        )
+        self.assertFalse(res2["allowed"])
+
     def test_paid_organic_overlap_detects_top_rank_cannibalization(self):
         res = mcp_server.analyze_paid_organic_overlap(top_rank_threshold=3.0)
         self.assertEqual(res["overlap_count"], 1)

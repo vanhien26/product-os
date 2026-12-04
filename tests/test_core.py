@@ -116,15 +116,24 @@ class TestInitProjectSeed(unittest.TestCase):
             conn.executescript(schema_sql)
             conn.close()
 
-            n1 = init_project.seed_dim_features(db, "", "DemoWeb")
+            n1 = init_project.seed_dim_features(db, [], "DemoWeb")
             self.assertEqual(n1, 1)
-            n2 = init_project.seed_dim_features(db, "Checkout Flow, Pricing Page", "DemoWeb")
+            n2 = init_project.seed_dim_features(db, [
+                {"name": "Checkout Flow", "category": "checkout", "zone": "foundation"},
+                {"name": "Pricing Page", "category": "core", "zone": "harvest"},
+            ], "DemoWeb")
             self.assertEqual(n2, 2)
 
             conn = sqlite3.connect(db)
-            rows = [r[0] for r in conn.execute("SELECT feature_id FROM dim_features ORDER BY feature_id")]
+            rows = conn.execute(
+                "SELECT feature_id, category, zone FROM dim_features ORDER BY feature_id"
+            ).fetchall()
             conn.close()
-            self.assertEqual(rows, ["checkout_flow", "core_funnel", "pricing_page"])
+            self.assertEqual(
+                rows,
+                [("checkout_flow", "checkout", "foundation"),
+                 ("core_funnel", "core", "foundation"),
+                 ("pricing_page", "core", "harvest")])
 
 
 class TestMcpServer(unittest.TestCase):

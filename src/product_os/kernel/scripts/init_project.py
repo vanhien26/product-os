@@ -96,25 +96,36 @@ def _slugify(text: str) -> str:
     return slug or "core_funnel"
 
 
-def seed_dim_features(db_path: Path, raw_features: str, project_name: str) -> int:
-    """Seed các tính năng ban đầu vào dim_features để thoát trạng thái 0 feature sau intake."""
+def seed_dim_features(db_path: Path, feature_specs: list[dict], project_name: str) -> int:
+    """Seed các tính năng ban đầu vào dim_features để thoát trạng thái 0 feature sau intake.
+
+    feature_specs: list dict {name, category, zone}; rỗng -> seed 1 core funnel mặc định.
+    """
     if not db_path.is_file():
         return 0
-    items = [x.strip() for x in raw_features.split(",") if x.strip()] if raw_features else []
-    if not items:
-        items = [f"{project_name} Core Funnel" if project_name and not project_name.startswith("[") else "Core Funnel"]
+    if not feature_specs:
+        feature_specs = [{
+            "name": f"{project_name} Core Funnel" if project_name and not project_name.startswith("[") else "Core Funnel",
+            "feature_id": "core_funnel",
+            "category": "core", "zone": "foundation",
+        }]
 
     today = datetime.now().strftime("%Y-%m-%d")
     conn = sqlite3.connect(db_path)
     inserted = 0
     try:
-        for idx, label in enumerate(items):
-            fid = "core_funnel" if not raw_features.strip() and idx == 0 else _slugify(label)
+        for spec in feature_specs:
+            label = str(spec.get("name") or "").strip()
+            if not label:
+                continue
+            fid = str(spec.get("feature_id") or "").strip() or _slugify(label)
             cur = conn.execute(
                 """INSERT OR IGNORE INTO dim_features
                    (feature_id, feature_name, category, zone, status, created_at)
-                   VALUES (?, ?, 'core', 'foundation', 'active', ?)""",
-                (fid, label, today),
+                   VALUES (?, ?, ?, ?, 'active', ?)""",
+                (fid, label,
+                 str(spec.get("category") or "core"),
+                 str(spec.get("zone") or "foundation"), today),
             )
             inserted += cur.rowcount
         conn.commit()
@@ -123,6 +134,31 @@ def seed_dim_features(db_path: Path, raw_features: str, project_name: str) -> in
     finally:
         conn.close()
     return inserted
+
+
+def _collect_feature_specs(raw: str) -> list[dict]:
+    """Parse 'Tên|category|zone, Tên2|cat2|zone2' thành specs cho dim_features.
+    Thiếu category/zone -> hỏi bổ sung từng feature (Enter = default)."""
+    specs: list[dict] = []
+    for item in (raw or "").split(","):
+        item = item.strip()
+        if not item:
+            continue
+        parts = [p.strip() for p in item.split("|")]
+        name = parts[0]
+        category = parts[1] if len(parts) > 1 and parts[1] else ""
+        zone = parts[2] if len(parts) > 2 and parts[2] else ""
+        if not category:
+            category = ask(
+                f"    Category cho '{name}' (vd: onboarding, checkout, utility, retention)",
+                "core")
+        if not zone:
+            zone = ask(
+                f"    Zone cho '{name}' (foundation/transformation/incubation/harvest)",
+                "foundation")
+        specs.append({"name": name, "category": category or "core",
+                      "zone": zone or "foundation"})
+    return specs
 
 
 def _probe_defaults() -> dict:
@@ -184,6 +220,7 @@ def main() -> int:
     ns_name, ns_target, ns_baseline = "Conversions", 0, 0
     f1, f2, f3, f4 = "Luot truy cap", "Tuong tac sau", "Chuyen doi chinh", "Phat sinh gia tri"
     sd_keywords, features_raw = "", ""
+    feature_specs: list[dict] = []
     attr_window_days, conv_definition = "7", "Đơn hàng/giao dịch thành công ghi nhận từ backend theo định nghĩa business của dự án"
     ga4_mid, ga4_tz, ga4_cur, ga4_cred, ga4_sa = "", "Asia/Ho_Chi_Minh", "VND", "", ""
     gsc_cred, gsc_sa = "", ""
@@ -228,7 +265,11 @@ def main() -> int:
         f4 = ask("  Bước 4 - Giá trị", f4)
 
         sd_keywords = ask("  Từ khóa mục tiêu (phân cách dấu phẩy, tùy chọn)", "")
-        features_raw = ask("  Tính năng chính theo dõi (phân cách dấu phẩy, tùy chọn)", "")
+        features_raw = ask(
+            "  Tính năng chính theo dõi (phân cách dấu phẩy, tùy chọn; "
+            "mỗi mục dạng 'Tên|category|zone')",
+            "")
+        feature_specs = _collect_feature_specs(features_raw)
 
         if ga4_enabled:
             ga4_mid = ask("  GA4 Measurement ID (G-XXXXXXX)", "")
@@ -413,7 +454,7 @@ def main() -> int:
             sys.exit(1)
 
     db_path = REPO_ROOT / "07_ANALYTICS" / "data" / "analytics.sqlite"
-    seeded = seed_dim_features(db_path, features_raw, name)
+    seeded = seed_dim_features(db_path, feature_specs, name)
     if seeded:
         print(f"[+] Đã seed {seeded} feature vào dim_features")
 
