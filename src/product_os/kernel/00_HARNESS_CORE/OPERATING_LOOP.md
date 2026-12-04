@@ -79,7 +79,7 @@ Chạy liên tục theo lịch; phần lớn là thói quen vận hành, không 
 | Index re-inspect | hàng tuần/tháng, top pages | `ingest gsc-inspect` | `coverage_state` chuyển FAIL/PARTIAL mới |
 | CWV re-check | hàng tháng hoặc sau release perf | `check_cwv.py` | Metric tụt khỏi ngưỡng good |
 | Knowledge freshness | hàng tuần | `product-os knowledge-check` | File SSOT stale/conflict |
-| Đối soát Meta Ads | hàng ngày / tuần | `ingest meta-ads` + `ingest commerce-csv` + `query_ads` | `platform_roas` lệch `true_blended_roas` hoặc Creative Fatigue |
+| Đối soát Meta Ads | hàng ngày / tuần | `ingest meta-ads` + `ingest commerce-csv` + `query_ads` | `platform_roas` lệch `blended_roas` hoặc Creative Fatigue |
 | Dashboard refresh | sau mỗi ingest/decision | `build_dashboard.py` | - |
 | SSOT review | hàng quý | `SEO_GEO_RESEARCH_SSOT.md` mục 9 | Update Google algo/GEO landscape |
 
@@ -120,7 +120,7 @@ Mặc định hệ thống chạy ở `access_mode: read_only`. Chỉ khi khách
 
 ### 2. Vai trò của Product OS Agent trong quá trình Set Ads
 1. **Pre-flight Intake & Kiểm tra trang đích:** Hỏi đủ 5 nhóm thông tin trên, chạy `scan_web.py` kiểm tra Landing Page (tốc độ, HTTP 200, tracking Pixel/GA4) trước khi cho phép dựng Ads.
-2. **Kiểm toán lịch sử (Baseline):** Gọi `query_ads()` + `query_commerce()` đối chiếu `platform_roas` vs `true_blended_roas` từ dữ liệu cũ để đặt mốc kỳ vọng thực tế, không đặt target ảo.
+2. **Kiểm toán lịch sử (Baseline):** Gọi `query_ads()` + `query_commerce()` đối chiếu `platform_roas` vs `blended_roas` từ dữ liệu cũ để đặt mốc kỳ vọng thực tế, không đặt target ảo.
 3. **Chốt chặn Guard & Dựng bản nháp `PAUSED`:** Gọi `check_ads_action_guard()` kiểm tra policy, cooldown 48h và giới hạn ngân sách `<=20%`; chỉ dựng cấu trúc `Campaign -> Ad Set -> Ad` ở trạng thái **`PAUSED`** (không tự ý bật `ACTIVE`).
 4. **Trình duyệt & Ghi sổ cái quyết định:** Xuất bản tóm tắt bản nháp cho khách hàng tự bấm bật trong Meta Ads Manager, đồng thời gọi `log_decision()` ghi lại `baseline_val`, `target_val`, `review_date` (+7 ngày).
 5. **Hậu kiểm trong Loop (Post-launch):** Tự động kéo `ingest meta-ads` đối soát với `fact_commerce_daily` sau 7 ngày, cảnh báo Creative Fatigue / lệch ROAS và bảo vệ Learning Phase (chặn sửa liên tiếp trong 48h).

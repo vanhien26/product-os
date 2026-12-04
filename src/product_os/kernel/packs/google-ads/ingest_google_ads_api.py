@@ -154,7 +154,7 @@ def fetch_insights(customer_id: str, login_customer_id: str, days: int) -> list[
                 "impressions": int(metrics.get("impressions") or 0),
                 "clicks": int(metrics.get("clicks") or 0),
                 "reach": 0,
-                "conversions": int(round(float(metrics.get("conversions") or 0))),
+                "conversions": float(metrics.get("conversions") or 0),
                 "reported_revenue": float(metrics.get("conversionsValue") or 0),
             })
     return rows
@@ -198,7 +198,7 @@ def main() -> int:
         rows = fetch_insights(customer_id, login_customer_id, args.days)
         for r in rows:
             r["currency"] = currency
-        count = upsert_ads_rows(conn, rows)
+        count = upsert_ads_rows(conn, rows, adapter="ingest_google_ads_api")
         conn.commit()
         print(f"[+] Đã nạp {count} dòng Google Ads API vào fact_ads_daily.")
     except RuntimeError as e:

@@ -12,7 +12,7 @@ Tools:
   query_funnel_summary   - tổng hợp visits -> engagements -> conversions + CVR
   query_search           - top keywords GSC
   query_commerce         - doanh thu backend theo source
-  query_ads              - chi tiêu Ads (Meta/Google) + đối soát True Blended ROAS
+  query_ads              - chi tiêu Ads (Meta/Google) + đối soát Blended ROAS
   check_ads_action_guard - chốt chặn trước hành động Ads (Meta/Google) qua MCP
   list_decisions         - decision audit trail
   log_decision           - ghi quyết định mới vào decision_audit_trail
@@ -234,7 +234,7 @@ def query_commerce() -> list:
 @mcp.tool()
 def query_ads(limit: int = 20) -> dict:
     """Chi tiêu Ads (Meta + Google, tách theo source) theo campaign và đối soát
-    True Blended ROAS với backend (gộp mọi nền tảng)."""
+    Blended ROAS với backend (gộp mọi nền tảng)."""
     conn = _db()
     campaigns = [dict(r) for r in conn.execute("""
         SELECT source, campaign_name,
@@ -251,7 +251,7 @@ def query_ads(limit: int = 20) -> dict:
     try:
         blended = [dict(r) for r in conn.execute("""
             SELECT date, ad_spend, ads_reported_revenue, backend_revenue,
-                   ga4_revenue, platform_roas, true_blended_roas
+                   ga4_revenue, platform_roas, blended_roas
             FROM v_ads_blended_roas
             ORDER BY date DESC
             LIMIT ?""", (limit,))]
@@ -689,9 +689,11 @@ def log_insight(pain_point: str, source: str = "interview", segment: str = "",
 @mcp.tool()
 def recall_memory(query: str = "", feature_key: str = "",
                   node_types: list[str] | None = None,
-                  include_superseded: bool = False, limit: int = 5) -> dict:
+                  include_superseded: bool = False, as_of: str = "",
+                  limit: int = 5) -> dict:
     """Truy xuất lịch sử quyết định và customer insight bằng FTS5 + Graph 1-hop.
-    Mặc định lọc bỏ các quyết định đã bị thay thế (SUPERSEDED)."""
+    Mặc định lọc bỏ các quyết định đã bị thay thế (SUPERSEDED).
+    as_of (YYYY-MM-DD): truy vấn trạng thái memory tại thời điểm đó."""
     conn = _db()
     from .memory import recall_memory as _recall_memory
     res = _recall_memory(
@@ -700,14 +702,190 @@ def recall_memory(query: str = "", feature_key: str = "",
         feature_key=feature_key,
         node_types=node_types,
         include_superseded=include_superseded,
+        as_of=as_of or None,
         limit=limit,
     )
     conn.close()
     return res
 
 
+@mcp.tool()
+def feature_intelligence(days: int = 28) -> dict:
+    """Sức khỏe funnel theo từng feature: visits, engagement, conversion, CVR,
+    trend so với kỳ trước, số insight/decision gắn qua memory graph."""
+    conn = _db()
+    from .product_intel import feature_intelligence as _fi
+    res = _fi(conn, days=days)
+    conn.close()
+    return res
+
+
+@mcp.tool()
+def log_jtbd(situation: str, motivation: str, outcome: str, feature_key: str = "",
+             workaround: str = "", evidence: str = "") -> dict:
+    """Ghi nhận 1 Job-To-Be-Done có cấu trúc vào memory graph.
+    situation/motivation/outcome là bắt buộc; workaround và evidence là tùy chọn."""
+    ws = _ws()
+    db = ws / "07_ANALYTICS" / "data" / "analytics.sqlite"
+    if not db.is_file():
+        return {"error": f"Chưa có data mart: {db}. Chạy product-os setup trước."}
+    conn = sqlite3.connect(db)
+    from .memory import log_jtbd as _log_jtbd
+    res = _log_jtbd(
+        conn, situation=situation, motivation=motivation, outcome=outcome,
+        feature_key=feature_key, workaround=workaround, evidence=evidence,
+    )
+    conn.close()
+    return res
+
+
+@mcp.tool()
+def generate_prd_brief(problem: str, feature_key: str = "", days: int = 28) -> dict:
+    """Tạo dàn ý PRD deterministic từ evidence: customer insights, JTBD,
+    decisions, search demand, striking distance, funnel baseline của feature."""
+    conn = _db()
+    from .product_intel import generate_prd_brief as _prd
+    res = _prd(conn, problem=problem, feature_key=feature_key, days=days)
+    conn.close()
+    return res
+
+
+@mcp.tool()
+def recommend_initiatives(days: int = 28) -> dict:
+    """Decision engine nhẹ: biến signals (striking distance, content decay,
+    cannibalization, feature CVR gap, insight severity) thành initiative
+    ứng viên có RICE score heuristic."""
+    conn = _db()
+    from .product_intel import recommend_initiatives as _rec
+    res = _rec(conn, days=days)
+    conn.close()
+    return res
+
+
+@mcp.tool()
+def evaluate_ab_test(visitors_a: int, conversions_a: int,
+                     visitors_b: int, conversions_b: int) -> dict:
+    """Đánh giá ý nghĩa thống kê A/B test (two-proportion z-test).
+    visitors/conversions của nhóm A (control) và B (variant)."""
+    ws = _ws()
+    for lib_dir in (ws / "scripts" / "lib",
+                    Path(__file__).resolve().parents[2] / "scripts" / "lib"):
+        if lib_dir.is_dir() and str(lib_dir) not in sys.path:
+            sys.path.insert(0, str(lib_dir))
+    from ab_test_evaluator import evaluate_ab_test as _eval
+    res = _eval(visitors_a, conversions_a, visitors_b, conversions_b)
+    if res is None:
+        return {"error": "Không tính được - mẫu số bằng 0 hoặc dữ liệu không hợp lệ"}
+    return res
+
+
+def _ledger_db():
+    """Path analytics.sqlite cho agent ledger; None nếu chưa có data mart."""
+    try:
+        db = _ws() / "07_ANALYTICS" / "data" / "analytics.sqlite"
+    except RuntimeError:
+        return None
+    return db if db.is_file() else None
+
+
+def _active_run_id() -> str:
+    from .agent_runtime import _ACTIVE_RUN_ID, ensure_session_run
+    db = _ledger_db()
+    if db is None:
+        return ""
+    return ensure_session_run(db)
+
+
+@mcp.tool()
+def agent_run_start(goal: str = "", plan: list[str] | None = None) -> dict:
+    """Mở agent run mới với goal + plan các bước dự kiến.
+    Mọi MCP tool call sau đó tự được trace vào run này (resume được sau interruption)."""
+    from .agent_runtime import _ACTIVE_RUN_ID, start_run
+    db = _ledger_db()
+    if db is None:
+        return {"error": "Chưa có data mart - chạy product-os setup trước."}
+    res = start_run(db, goal=goal, plan=plan)
+    _ACTIVE_RUN_ID["id"] = res["run_id"]
+    return res
+
+
+@mcp.tool()
+def agent_run_finish(status: str = "DONE", summary: str = "") -> dict:
+    """Đóng agent run hiện tại. status: DONE | FAILED | PAUSED."""
+    from .agent_runtime import _ACTIVE_RUN_ID, finish_run
+    db = _ledger_db()
+    rid = _ACTIVE_RUN_ID.get("id")
+    if db is None or not rid:
+        return {"error": "Chưa có run nào - gọi agent_run_start trước."}
+    res = finish_run(db, rid, status=status, summary=summary)
+    _ACTIVE_RUN_ID["id"] = None
+    return res
+
+
+@mcp.tool()
+def agent_run_status(run_id: str = "") -> dict:
+    """Trạng thái run + toàn bộ steps đã trace. run_id rỗng = run mới nhất."""
+    from .agent_runtime import get_run
+    db = _ledger_db()
+    if db is None:
+        return {"error": "Chưa có data mart."}
+    return get_run(db, run_id=run_id)
+
+
+@mcp.tool()
+def agent_run_resume(run_id: str = "") -> dict:
+    """Resume sau interruption: trả về steps đã xong, steps lỗi, plan còn lại
+    và gợi ý bước tiếp theo."""
+    from .agent_runtime import resume_run
+    db = _ledger_db()
+    if db is None:
+        return {"error": "Chưa có data mart."}
+    return resume_run(db, run_id=run_id)
+
+
+@mcp.tool()
+def agent_request_approval(action: str, detail: dict | None = None,
+                           run_id: str = "") -> dict:
+    """Xin phê duyệt cho action rủi ro trước khi thực thi.
+    Human duyệt qua agent_resolve_approval."""
+    from .agent_runtime import request_approval
+    db = _ledger_db()
+    if db is None:
+        return {"error": "Chưa có data mart."}
+    rid = run_id or _active_run_id()
+    if not rid:
+        return {"error": "Chưa có run - gọi agent_run_start trước."}
+    return request_approval(db, rid, action=action, detail=detail)
+
+
+@mcp.tool()
+def agent_resolve_approval(approval_id: int, approve: bool,
+                           note: str = "") -> dict:
+    """Human approve/reject approval request (approval_id từ agent_request_approval)."""
+    from .agent_runtime import resolve_approval
+    db = _ledger_db()
+    if db is None:
+        return {"error": "Chưa có data mart."}
+    return resolve_approval(db, approval_id, approve=approve,
+                            resolved_by="user", note=note)
+
+
+def _install_agent_tracing() -> None:
+    """Wrap mọi MCP tool để auto-trace vào agent ledger (best-effort, không chặn)."""
+    db = _ledger_db()
+    if db is None:
+        return
+    try:
+        from .agent_runtime import traced_call
+        for tool in list(mcp._tool_manager._tools.values()):
+            tool.fn = traced_call(db, None, tool.fn)
+    except Exception:
+        pass
+
+
 def main() -> int:
     # Workspace root có thể truyền qua env trước khi server start
+    _install_agent_tracing()
     mcp.run(transport="stdio")
     return 0
 

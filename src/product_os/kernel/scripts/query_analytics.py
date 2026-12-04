@@ -64,6 +64,14 @@ def fmt_int(value) -> str:
     return f"{value:,}" if value is not None else "0"
 
 
+def fmt_num(value) -> str:
+    """Format số (kể cả lẻ) - dùng cho conversions có thể fractional."""
+    if value is None:
+        return "0"
+    f = float(value)
+    return f"{f:,.1f}".rstrip("0").rstrip(".") if f != int(f) else f"{int(f):,}"
+
+
 def fmt_pct(value) -> str:
     """Format phần trăm, None thành N/A thay vì crash."""
     return f"{value:.2f}%" if value is not None else "N/A"
@@ -107,7 +115,7 @@ def query_summary() -> None:
     print("-" * 85)
     for r in rows:
         visits_str = fmt_int(r["total_visits"])
-        conv_str = fmt_int(r["total_conversions"])
+        conv_str = fmt_num(r["total_conversions"])
         cvr_str = fmt_pct(r["end_to_end_cvr_pct"])
         print(f"{r['feature_id']:<18} | {r['feature_name'][:25]:<25} | {r['zone']:<12} | {visits_str:>8} | {conv_str:>6} | {cvr_str:>7}")
     print("=" * 85 + "\n")
@@ -139,7 +147,7 @@ def query_funnel(feature_id: str) -> None:
     print(f"    └── Tỷ lệ tương tác            : {fmt_pct(row['engagement_cvr_pct'])}")
     print(f" 2. Tương tác sâu (Engaged)        : {fmt_int(row['total_engagements'])}")
     print(f"    └── Tỷ lệ chuyển đổi hành động : {fmt_pct(row['conversion_cvr_pct'])}")
-    print(f" 3. Hoàn tất chuyển đổi (Conv)     : {fmt_int(row['total_conversions'])}")
+    print(f" 3. Hoàn tất chuyển đổi (Conv)     : {fmt_num(row['total_conversions'])}")
     print(f" 4. Phát sinh giá trị / Giao dịch  : {fmt_int(row['total_value_events'])}")
     print("-" * 60)
     print(f" [*] TỶ LỆ CHUYỂN ĐỔI TOÀN PHỄU    : {fmt_pct(row['end_to_end_cvr_pct'])}")

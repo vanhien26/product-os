@@ -33,7 +33,10 @@ class TestLocalUiServer(unittest.TestCase):
         conn.execute("INSERT OR REPLACE INTO meta VALUES ('dataset_mode', 'real')")
         conn.close()
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.ws))
+        self.token = "test-token-123"
+        self.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0), make_handler(self.ws, self.token)
+        )
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -45,20 +48,28 @@ class TestLocalUiServer(unittest.TestCase):
 
     def _req(self, path: str, payload: dict | None = None) -> tuple[int, str]:
         url = f"http://127.0.0.1:{self.port}{path}"
+        headers = {"X-ProductOS-Token": self.token}
         if payload is not None:
             data = json.dumps(payload).encode("utf-8")
+            headers["Content-Type"] = "application/json"
             req = urllib.request.Request(
-                url, data=data, headers={"Content-Type": "application/json"}, method="POST"
+                url, data=data, headers=headers, method="POST"
             )
         else:
-            req = urllib.request.Request(url, method="GET")
+            req = urllib.request.Request(url, headers=headers, method="GET")
         with urllib.request.urlopen(req, timeout=5) as resp:
             return resp.status, resp.read().decode("utf-8")
 
+    def test_auth_required(self):
+        url = f"http://127.0.0.1:{self.port}/api/overview"
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(url, timeout=5)
+        self.assertEqual(ctx.exception.code, 401)
+
     def test_html_and_full_crud_flow(self):
-        code, html = self._req("/")
+        code, html = self._req(f"/?token={self.token}")
         self.assertEqual(code, 200)
-        self.assertIn("Product OS - Local UI", html)
+        self.assertIn("Product OS - Workspace", html)
 
         code, ov_raw = self._req("/api/overview")
         self.assertEqual(code, 200)

@@ -27,9 +27,48 @@ def ensure_not_sample(conn: sqlite3.Connection) -> bool:
     return True
 
 
-def mark_source_real(conn: sqlite3.Connection, source: str) -> None:
-    """Record a successful source ingest inside the caller's transaction."""
-    if source not in ("ga4", "gsc", "meta_ads", "google_ads"):
+def record_ingest_run(
+    conn: sqlite3.Connection,
+    source: str,
+    adapter: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    rows_upserted: int = 0,
+    status: str = "success",
+    note: str = "",
+) -> None:
+    """Ghi 1 dòng lineage vào ingest_runs. Gọi trong cùng transaction với ingest."""
+    # Self-healing cho DB tạo trước khi có bảng này
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS ingest_runs ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "run_at TEXT NOT NULL DEFAULT (datetime('now')), "
+        "source TEXT NOT NULL, adapter TEXT DEFAULT '', "
+        "date_from TEXT DEFAULT '', date_to TEXT DEFAULT '', "
+        "rows_upserted INTEGER DEFAULT 0, status TEXT DEFAULT 'success', "
+        "note TEXT DEFAULT '')"
+    )
+    conn.execute(
+        "INSERT INTO ingest_runs (source, adapter, date_from, date_to, "
+        "rows_upserted, status, note) VALUES (?,?,?,?,?,?,?)",
+        (source, adapter, date_from, date_to, rows_upserted, status, note),
+    )
+
+
+def mark_source_real(
+    conn: sqlite3.Connection,
+    source: str,
+    *,
+    adapter: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    rows_upserted: int = 0,
+) -> None:
+    """Record a successful source ingest inside the caller's transaction.
+
+    adapter/date_from/date_to/rows_upserted đi vào ingest_runs làm lineage.
+    """
+    if source not in ("ga4", "gsc", "meta_ads", "google_ads", "index"):
         raise ValueError(f"Unknown source: {source}")
     conn.execute(
         "INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'real')",
@@ -38,4 +77,8 @@ def mark_source_real(conn: sqlite3.Connection, source: str) -> None:
     conn.execute(
         "INSERT OR REPLACE INTO meta (key, value) VALUES (?, datetime('now'))",
         (f"{source}_last_ingest_at",),
+    )
+    record_ingest_run(
+        conn, source=source, adapter=adapter, date_from=date_from,
+        date_to=date_to, rows_upserted=rows_upserted,
     )

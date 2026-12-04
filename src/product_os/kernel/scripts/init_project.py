@@ -184,6 +184,7 @@ def main() -> int:
     ns_name, ns_target, ns_baseline = "Conversions", 0, 0
     f1, f2, f3, f4 = "Luot truy cap", "Tuong tac sau", "Chuyen doi chinh", "Phat sinh gia tri"
     sd_keywords, features_raw = "", ""
+    attr_window_days, conv_definition = "7", "Đơn hàng/giao dịch thành công ghi nhận từ backend theo định nghĩa business của dự án"
     ga4_mid, ga4_tz, ga4_cur, ga4_cred, ga4_sa = "", "Asia/Ho_Chi_Minh", "VND", "", ""
     gsc_cred, gsc_sa = "", ""
     gtm_enabled = "gtm" in detected_sdks
@@ -240,6 +241,9 @@ def main() -> int:
             gsc_ptype = ask(f"  GSC property type ({gsc_ptype})", gsc_ptype)
             gsc_cred = check_file("  Đường dẫn service account JSON GSC", "GSC_CREDENTIALS_PATH")
             gsc_sa = ask("  Email service account GSC", "")
+
+        attr_window_days = ask("  Attribution window ads quy ước (số ngày, vd: 7)", attr_window_days)
+        conv_definition = ask("  Định nghĩa 1 conversion chuẩn", conv_definition)
 
         gtm_enabled = ask_yn("  Dùng GTM?", gtm_enabled)
         if gtm_enabled:
@@ -363,6 +367,10 @@ def main() -> int:
             "GOOGLE_ADS_LOGIN_CUSTOMER_ID": google_ads_login_customer_id,
             "GOOGLE_ADS_ACCESS_MODE": google_ads_access_mode,
             "SEARCH_DEMAND_KEYWORDS": sd_keywords,
+            "DATA_TIMEZONE": ga4_tz,
+            "DATA_CURRENCY": ga4_cur,
+            "ATTRIBUTION_WINDOW_DAYS": attr_window_days,
+            "CONVERSION_DEFINITION": conv_definition,
             "BACKEND_TYPE": backend_type,
             "MCP_SERVER": mcp_server,
             "MCP_CREDENTIALS_ENV": mcp_cred_env,

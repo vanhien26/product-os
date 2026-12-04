@@ -68,7 +68,7 @@ def ingest(csv_path: str) -> int:
                 r["date"].strip(), fid,
                 int(float(r["step_1_visits"] or 0)),
                 int(float(r["step_2_engagements"] or 0)),
-                int(float(r["step_3_conversions"] or 0)),
+                float(r["step_3_conversions"] or 0),
                 int(float(r["step_4_value_events"] or 0)),
                 float(r["revenue"] or 0),
             ))
@@ -101,7 +101,10 @@ def ingest(csv_path: str) -> int:
             "INSERT OR REPLACE INTO meta (key, value) VALUES ('last_ingest_at', datetime('now'))")
         conn.execute(
             "INSERT OR REPLACE INTO meta (key, value) VALUES ('ga4_source', 'csv_export')")
-        mark_source_real(conn, "ga4")
+        mark_source_real(conn, "ga4", adapter="ingest_ga4_csv",
+                         date_from=min(r[0] for r in rows),
+                         date_to=max(r[0] for r in rows),
+                         rows_upserted=len(rows))
     conn.close()
 
     print(f"[+] Đã ingest {len(rows)} bản ghi funnel từ {csv_path}")

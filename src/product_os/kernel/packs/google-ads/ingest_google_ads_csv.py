@@ -118,7 +118,7 @@ def parse_csv_rows(csv_path: Path, account_id: str = "", currency: str = "VND") 
                 "impressions": _to_int(_pick(raw, "impressions", "impr.")),
                 "clicks": _to_int(_pick(raw, "clicks")),
                 "reach": 0,
-                "conversions": _to_int(_pick(raw, "conversions", "conv.")),
+                "conversions": _to_float(_pick(raw, "conversions", "conv.")),
                 "reported_revenue": _to_float(
                     _pick(raw, "reported_revenue", "conv. value", "conversion value", "conversions value")
                 ),
@@ -126,7 +126,7 @@ def parse_csv_rows(csv_path: Path, account_id: str = "", currency: str = "VND") 
     return rows
 
 
-def upsert_ads_rows(conn: sqlite3.Connection, rows: list[dict]) -> int:
+def upsert_ads_rows(conn: sqlite3.Connection, rows: list[dict], adapter: str = "") -> int:
     """Ghi batch dòng vào fact_ads_daily và đánh dấu nguồn google_ads là real."""
     if not rows:
         return 0
@@ -138,7 +138,11 @@ def upsert_ads_rows(conn: sqlite3.Connection, rows: list[dict]) -> int:
                    :spend, :currency, :impressions, :clicks, :reach, :conversions, :reported_revenue)""",
         rows,
     )
-    mark_source_real(conn, SOURCE)
+    dates = [r["date"] for r in rows if r.get("date")]
+    mark_source_real(conn, SOURCE, adapter=adapter,
+                     date_from=min(dates) if dates else "",
+                     date_to=max(dates) if dates else "",
+                     rows_upserted=len(rows))
     conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('dataset_mode', 'real')")
     conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('last_ingest_at', datetime('now'))")
     return len(rows)
@@ -171,7 +175,7 @@ def main() -> int:
     try:
         if not ensure_not_sample(conn):
             return 1
-        count = upsert_ads_rows(conn, rows)
+        count = upsert_ads_rows(conn, rows, adapter="ingest_google_ads_csv")
         conn.commit()
         print(f"[+] Đã nạp {count} dòng Google Ads vào fact_ads_daily (dataset_mode='real').")
     finally:

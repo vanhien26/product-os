@@ -105,7 +105,10 @@ def ingest(csv_path: str) -> int:
             "INSERT OR REPLACE INTO meta (key, value) VALUES ('gsc_source', 'csv_export')")
         conn.execute(
             "INSERT OR REPLACE INTO meta (key, value) VALUES ('gsc_ctr_unit', 'percent')")
-        mark_source_real(conn, "gsc")
+        mark_source_real(conn, "gsc", adapter="ingest_gsc_csv",
+                         date_from=min(r[0] for r in rows),
+                         date_to=max(r[0] for r in rows),
+                         rows_upserted=len(rows))
     conn.close()
 
     print(f"[+] Đã ingest {len(rows)} bản ghi GSC từ {csv_path}")

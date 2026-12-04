@@ -200,7 +200,8 @@ def main() -> int:
             "INSERT OR REPLACE INTO meta (key, value) VALUES "
             "('index_inspect_count', ?)", (str(len(rows)),))
         if rows:
-            mark_source_real(conn, "index")
+            mark_source_real(conn, "index", adapter="ingest_gsc_inspect",
+                             rows_upserted=len(rows))
 
     # summary
     verdicts = {}

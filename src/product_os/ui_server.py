@@ -2,13 +2,25 @@
 
 Chạy hoàn toàn bằng Python stdlib (ThreadingHTTPServer + sqlite3),
 không cần Node.js hay build frontend riêng.
+
+Bảo mật:
+- Mọi endpoint (kể cả "/") yêu cầu token: URL dạng /?token=XXX, frontend
+  gửi lại qua header X-ProductOS-Token. Custom header không gửi được
+  cross-origin nếu không qua CORS preflight (server không emit CORS),
+  nên các POST mutation miễn nhiễm CSRF.
+- Bind non-loopback (0.0.0.0/LAN) bắt buộc cờ --allow-remote; token auth
+  vẫn luôn bật. Khuyến nghị reverse proxy + TLS nếu expose ra ngoài.
+- Rate limit đơn giản per-IP cho /api/* (chống brute-force token và spam POST).
 """
 
 from __future__ import annotations
 
 import json
+import secrets
 import sqlite3
+import time
 import webbrowser
+from collections import defaultdict, deque
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,9 +29,28 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from . import memory
-from .workspace import collect_session_context
+from .workspace import KERNEL_ROOT, collect_session_context, find_workspace
 
 UI_HTML_PATH = Path(__file__).resolve().parent / "ui_app.html"
+PRD_DIR = KERNEL_ROOT / "06_PRD_SPECS"
+
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+# Rate limit: (window_seconds, max_requests) theo method
+_RATE = {"GET": (60.0, 240), "POST": (60.0, 60)}
+_buckets: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+
+
+def _rate_limited(key: str, method: str) -> bool:
+    window, limit = _RATE.get(method, (60.0, 120))
+    now = time.monotonic()
+    q = _buckets[(key, method)]
+    while q and now - q[0] > window:
+        q.popleft()
+    if len(q) >= limit:
+        return True
+    q.append(now)
+    return False
 
 
 def _db_path(ws: Path) -> Path:
@@ -50,9 +81,56 @@ def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
     return row is not None
 
 
+def _read_json_file(path: Path, default: Any) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+# ---------------------------------------------------------------- read models
+
+
+def _funnel_summary(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    if not _table_exists(conn, "fact_funnel_daily") or not _table_exists(conn, "dim_features"):
+        return []
+    rows = [dict(r) for r in conn.execute("""
+        SELECT f.feature_id, f.feature_name, f.category,
+               SUM(d.step_1_visits) visits, SUM(d.step_2_engagements) engagements,
+               SUM(d.step_3_conversions) conversions,
+               SUM(d.step_4_value_events) value_events,
+               SUM(d.revenue_vnd) revenue
+        FROM dim_features f LEFT JOIN fact_funnel_daily d
+          ON f.feature_id = d.feature_id
+        GROUP BY f.feature_id ORDER BY visits DESC""")]
+    for r in rows:
+        v = r.get("visits") or 0
+        e = r.get("engagements") or 0
+        c = r.get("conversions") or 0
+        r["engagement_cvr_pct"] = round(e / v * 100, 2) if v else None
+        r["conversion_cvr_pct"] = round(c / v * 100, 2) if v else None
+    return rows
+
+
+def _top_search(conn: sqlite3.Connection, limit: int = 10) -> list[dict[str, Any]]:
+    if not _table_exists(conn, "fact_search_daily"):
+        return []
+    try:
+        return [dict(r) for r in conn.execute("""
+            SELECT keyword, SUM(clicks) clicks, SUM(impressions) impressions,
+                   ROUND(100.0 * SUM(clicks) / NULLIF(SUM(impressions), 0), 2) ctr,
+                   ROUND(SUM(position * impressions) / NULLIF(SUM(impressions), 0), 1) avg_position
+            FROM fact_search_daily GROUP BY keyword
+            ORDER BY impressions DESC LIMIT ?""", (limit,))]
+    except sqlite3.Error:
+        return []
+
+
 def _get_overview(ws: Path) -> dict[str, Any]:
     ctx = collect_session_context(ws)
     features: list[dict[str, Any]] = []
+    funnel: list[dict[str, Any]] = []
+    search: list[dict[str, Any]] = []
     insights: list[dict[str, Any]] = []
     decisions: list[dict[str, Any]] = []
 
@@ -60,35 +138,253 @@ def _get_overview(ws: Path) -> dict[str, Any]:
     if conn is not None:
         try:
             if _table_exists(conn, "dim_features"):
-                features = [
-                    dict(r)
-                    for r in conn.execute(
-                        "SELECT feature_id, feature_name, status FROM dim_features ORDER BY feature_id"
-                    ).fetchall()
-                ]
+                features = [dict(r) for r in conn.execute(
+                    "SELECT feature_id, feature_name, status FROM dim_features ORDER BY feature_id")]
+            funnel = _funnel_summary(conn)
+            search = _top_search(conn)
             if _table_exists(conn, "customer_insights"):
-                insights = [
-                    dict(r)
-                    for r in conn.execute(
-                        "SELECT * FROM customer_insights ORDER BY id DESC LIMIT 50"
-                    ).fetchall()
-                ]
+                insights = [dict(r) for r in conn.execute(
+                    "SELECT * FROM customer_insights ORDER BY id DESC LIMIT 20")]
             if _table_exists(conn, "decision_audit_trail"):
-                decisions = [
-                    dict(r)
-                    for r in conn.execute(
-                        "SELECT * FROM decision_audit_trail ORDER BY id DESC LIMIT 50"
-                    ).fetchall()
-                ]
+                decisions = [dict(r) for r in conn.execute(
+                    "SELECT * FROM decision_audit_trail ORDER BY id DESC LIMIT 50")]
         finally:
             conn.close()
 
     return {
         "context": ctx,
         "features": features,
+        "funnel": funnel,
+        "top_search": search,
         "insights": insights,
         "decisions": decisions,
     }
+
+
+def _get_opportunities(ws: Path) -> dict[str, Any]:
+    """SEO/Growth opportunities: action queue + scan + CWV + index + GSC growth."""
+    out: dict[str, Any] = {"action_queue": None, "cwv": None, "index_coverage": None,
+                           "striking_distance": None, "cannibalization": None,
+                           "content_decay": None, "scan_issues": None}
+
+    queue_path = ws / "reports" / "action_queue.json"
+    if queue_path.is_file():
+        q = _read_json_file(queue_path, {})
+        out["action_queue"] = {
+            "website_url": q.get("website_url"),
+            "scanned_at": q.get("scanned_at"),
+            "items": q.get("items", []),
+        }
+
+    cwv_path = ws / "reports" / "cwv.json"
+    if cwv_path.is_file():
+        c = _read_json_file(cwv_path, {})
+        res = c.get("results") or []
+        out["cwv"] = {
+            "generated_at": c.get("generated_at"),
+            "failing": [r for r in res if r.get("ok") is False][:20],
+            "total": len(res),
+        }
+
+    from .workspace import collect_index_coverage
+    out["index_coverage"] = collect_index_coverage(ws, only_issues=True, limit=20)
+
+    scan_path = ws / "reports" / "web_scan.json"
+    if scan_path.is_file():
+        sc = _read_json_file(scan_path, {})
+        issues = sc.get("issues") or []
+        by_sev: dict[str, int] = {}
+        for i in issues:
+            by_sev[i.get("severity") or "unknown"] = by_sev.get(i.get("severity") or "unknown", 0) + 1
+        out["scan_issues"] = {"total": len(issues), "by_severity": by_sev,
+                              "top": issues[:15]}
+
+    conn = _connect_ro(ws)
+    if conn is not None:
+        try:
+            if _table_exists(conn, "fact_search_daily"):
+                from . import gsc_growth
+                out["striking_distance"] = gsc_growth.find_striking_distance(conn, days=28, limit=15)
+                out["cannibalization"] = gsc_growth.find_seo_cannibalization(conn, days=28, limit=15)
+                out["content_decay"] = gsc_growth.find_content_decay(conn, window_days=28, limit=15)
+        except Exception:
+            pass
+        finally:
+            conn.close()
+    return out
+
+
+def _get_data_health(ws: Path) -> dict[str, Any]:
+    """Data health: preflight gates + table counts + freshness + ingest meta."""
+    from .preflight import build_preflight
+    health: dict[str, Any] = {"preflight": build_preflight(ws), "tables": {},
+                              "meta": {}, "freshness": None}
+
+    fresh_json = ws / "00_HARNESS_CORE" / "knowledge_freshness.json"
+    if not fresh_json.is_file():
+        fresh_json = ws / "reports" / "knowledge_freshness.json"
+    if fresh_json.is_file():
+        f = _read_json_file(fresh_json, {})
+        health["freshness"] = {
+            "generated_at": f.get("generated_at"),
+            "summary": f.get("summary") or f.get("counts"),
+            "stale": [s for s in (f.get("sources") or f.get("results") or [])
+                      if isinstance(s, dict) and s.get("status") in ("stale", "missing", "unknown")][:20],
+        }
+
+    conn = _connect_ro(ws)
+    if conn is not None:
+        try:
+            for (name,) in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            ):
+                try:
+                    cnt = conn.execute(f"SELECT COUNT(*) FROM \"{name}\"").fetchone()[0]
+                    health["tables"][name] = cnt
+                except sqlite3.Error:
+                    health["tables"][name] = None
+            if _table_exists(conn, "meta"):
+                health["meta"] = {r["key"]: r["value"] for r in
+                                  conn.execute("SELECT key, value FROM meta")}
+        finally:
+            conn.close()
+    return health
+
+
+def _get_action_queue(ws: Path) -> dict[str, Any]:
+    q = _read_json_file(ws / "reports" / "action_queue.json", {})
+    return {"website_url": q.get("website_url"), "scanned_at": q.get("scanned_at"),
+            "scope": q.get("scope"), "items": q.get("items", [])}
+
+
+def _update_action_queue_item(ws: Path, index: int, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    path = ws / "reports" / "action_queue.json"
+    q = _read_json_file(path, {})
+    items = q.get("items") or []
+    if not (0 <= index < len(items)):
+        return 404, {"error": f"Item #{index} không tồn tại."}
+    allowed = {"status", "owner", "review_date"}
+    for k, v in body.items():
+        if k in allowed:
+            items[index][k] = v
+    q["items"] = items
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(q, ensure_ascii=False, indent=2), encoding="utf-8")
+    return 200, {"updated": index, "item": items[index]}
+
+
+def _get_prd(ws: Path) -> dict[str, Any]:
+    out: dict[str, Any] = {"template": None, "sample": None, "files": []}
+    for f in sorted(PRD_DIR.glob("*.md")) if PRD_DIR.is_dir() else []:
+        out["files"].append(f.name)
+        if f.name == "PRD_MASTER_TEMPLATE.md":
+            out["template"] = f.read_text(encoding="utf-8")[:20000]
+        elif f.name == "sample_feature_prd.md":
+            out["sample"] = f.read_text(encoding="utf-8")[:20000]
+    return out
+
+
+def _prd_brief(ws: Path, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    problem = str(body.get("problem", "")).strip()
+    if not problem:
+        return 400, {"error": "Cần problem (mô tả vấn đề cần PRD)."}
+    conn = _connect_ro(ws)
+    if conn is None:
+        return 400, {"error": "Chưa có data mart - chạy product-os setup trước."}
+    try:
+        try:
+            from .product_intel import generate_prd_brief
+        except ImportError:
+            return 501, {"error": "product_intel chưa khả dụng trong bản cài này."}
+        res = generate_prd_brief(conn, problem=problem,
+                                  feature_key=str(body.get("feature_key", "")).strip(),
+                                  days=int(body.get("days", 28) or 28))
+        return 200, res
+    finally:
+        conn.close()
+
+
+def _ensure_experiments_table(conn: sqlite3.Connection) -> None:
+    conn.execute("""CREATE TABLE IF NOT EXISTS experiments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        hypothesis TEXT DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'PLANNING',
+        decision_id INTEGER DEFAULT NULL,
+        result_notes TEXT DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL)""")
+
+
+def _get_experiments(ws: Path) -> dict[str, Any]:
+    conn = _connect_rw(ws)
+    try:
+        _ensure_experiments_table(conn)
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM experiments ORDER BY id DESC LIMIT 100")]
+        return {"experiments": rows}
+    finally:
+        conn.close()
+
+
+def _create_experiment(ws: Path, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    name = str(body.get("name", "")).strip()
+    if not name:
+        return 400, {"error": "Cần name (tên experiment)."}
+    now = datetime.now().strftime("%Y-%m-%d")
+    conn = _connect_rw(ws)
+    try:
+        _ensure_experiments_table(conn)
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO experiments (name, hypothesis, status, decision_id, created_at, updated_at) "
+                "VALUES (?,?, 'PLANNING', ?, ?, ?)",
+                (name, str(body.get("hypothesis", "")).strip(),
+                 body.get("decision_id") or None, now, now))
+            new_id = cur.lastrowid
+        return 201, {"id": new_id}
+    except sqlite3.Error as e:
+        return 500, {"error": str(e)}
+    finally:
+        conn.close()
+
+
+def _update_experiment(ws: Path, exp_id: int, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    conn = _connect_rw(ws)
+    try:
+        _ensure_experiments_table(conn)
+        row = conn.execute("SELECT id FROM experiments WHERE id=?", (exp_id,)).fetchone()
+        if not row:
+            return 404, {"error": f"Không tìm thấy experiment #{exp_id}."}
+        fields = {k: body[k] for k in ("name", "hypothesis", "status", "decision_id", "result_notes") if k in body}
+        if not fields:
+            return 400, {"error": "Không có field nào để cập nhật."}
+        if "status" in fields and fields["status"] not in ("PLANNING", "RUNNING", "CONCLUDED", "STOPPED"):
+            return 400, {"error": "status phải là PLANNING|RUNNING|CONCLUDED|STOPPED."}
+        sets = ", ".join(f"{k}=?" for k in fields)
+        with conn:
+            conn.execute(f"UPDATE experiments SET {sets}, updated_at=? WHERE id=?",
+                         (*fields.values(), datetime.now().strftime("%Y-%m-%d"), exp_id))
+        return 200, {"id": exp_id, "updated": list(fields)}
+    finally:
+        conn.close()
+
+
+def _get_decisions(ws: Path) -> dict[str, Any]:
+    conn = _connect_ro(ws)
+    rows: list[dict[str, Any]] = []
+    if conn is not None:
+        try:
+            if _table_exists(conn, "decision_audit_trail"):
+                rows = [dict(r) for r in conn.execute(
+                    "SELECT * FROM decision_audit_trail ORDER BY id DESC LIMIT 100")]
+        finally:
+            conn.close()
+    summary: dict[str, int] = {}
+    for r in rows:
+        s = r.get("status") or "UNKNOWN"
+        summary[s] = summary.get(s, 0) + 1
+    return {"decisions": rows, "summary": summary}
 
 
 def _create_decision(ws: Path, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
@@ -191,59 +487,113 @@ def _close_decision(ws: Path, decision_id: int, body: dict[str, Any]) -> tuple[i
     return 200, {"id": decision_id, "actual_val": actual, "status": new_status}
 
 
-def make_handler(ws: Path):
-    """Tạo RequestHandler gắn với Product OS workspace `ws`."""
+# ------------------------------------------------------------------ handler
+
+
+def make_handler(ws: Path, token: str):
+    """Tạo RequestHandler gắn workspace `ws` + token auth."""
 
     class Handler(BaseHTTPRequestHandler):
+        server_version = "ProductOS/1.0"
+
         def log_message(self, format: str, *args: Any) -> None:
             return
 
-        def _send_json(self, code: int, payload: Any) -> None:
-            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        # -- helpers -----------------------------------------------------
+
+        def _send(self, code: int, body: bytes, ctype: str) -> None:
             self.send_response(code)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy",
+                             "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
             self.end_headers()
-            self.wfile.write(raw)
+            self.wfile.write(body)
+
+        def _send_json(self, code: int, payload: Any) -> None:
+            self._send(code, json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                       "application/json; charset=utf-8")
+
+        def _authorized(self) -> bool:
+            return self.headers.get("X-ProductOS-Token", "") == token
+
+        def _client_key(self) -> str:
+            return self.client_address[0] if self.client_address else "?"
 
         def _read_json(self) -> dict[str, Any]:
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json":
+                raise ValueError("Content-Type phải là application/json")
             length = int(self.headers.get("Content-Length", "0") or "0")
-            if length <= 0:
-                return {}
-            data = self.rfile.read(length)
-            return json.loads(data.decode("utf-8"))
+            if length <= 0 or length > 1_000_000:
+                raise ValueError("Body rỗng hoặc vượt 1MB")
+            return json.loads(self.rfile.read(length).decode("utf-8"))
+
+        # -- GET ---------------------------------------------------------
 
         def do_GET(self) -> None:
+            if _rate_limited(self._client_key(), "GET"):
+                self._send_json(429, {"error": "Rate limit exceeded"})
+                return
             parsed = urlparse(self.path)
+            qs = parse_qs(parsed.query)
+
             if parsed.path == "/":
+                # Token bắt buộc ngay cả với trang HTML để tránh lộ token trong page source
+                # cho ai reach được port (trên LAN khi --allow-remote).
+                if (qs.get("token") or [""])[0] != token:
+                    self._send(401, b"Unauthorized - mo bang URL co ?token=", "text/plain; charset=utf-8")
+                    return
                 if not UI_HTML_PATH.is_file():
                     self._send_json(500, {"error": "Thiếu ui_app.html"})
                     return
-                raw = UI_HTML_PATH.read_bytes()
-                self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(raw)))
-                self.end_headers()
-                self.wfile.write(raw)
+                raw = UI_HTML_PATH.read_bytes().replace(
+                    b"__PRODUCT_OS_TOKEN__", token.encode())
+                self._send(200, raw, "text/html; charset=utf-8")
+                return
+
+            if not parsed.path.startswith("/api/"):
+                self._send_json(404, {"error": "Not found"})
+                return
+            if not self._authorized():
+                self._send_json(401, {"error": "Unauthorized - thiếu/sai X-ProductOS-Token"})
                 return
 
             if parsed.path == "/api/overview":
                 self._send_json(200, _get_overview(ws))
                 return
-
+            if parsed.path == "/api/opportunities":
+                self._send_json(200, _get_opportunities(ws))
+                return
+            if parsed.path == "/api/data-health":
+                self._send_json(200, _get_data_health(ws))
+                return
+            if parsed.path == "/api/action-queue":
+                self._send_json(200, _get_action_queue(ws))
+                return
+            if parsed.path == "/api/prd":
+                self._send_json(200, _get_prd(ws))
+                return
+            if parsed.path == "/api/experiments":
+                self._send_json(200, _get_experiments(ws))
+                return
+            if parsed.path == "/api/decisions":
+                self._send_json(200, _get_decisions(ws))
+                return
             if parsed.path == "/api/memory":
-                qs = parse_qs(parsed.query)
                 q = (qs.get("q") or [""])[0]
                 fk = (qs.get("feature_key") or [""])[0]
                 inc = (qs.get("include_superseded") or ["0"])[0] in ("1", "true", "yes")
                 conn = _connect_ro(ws)
                 if conn is None:
-                    self._send_json(200, {"query": q, "feature_key": fk, "seeds": [], "relations": [], "neighbors": []})
+                    self._send_json(200, {"query": q, "feature_key": fk,
+                                          "seeds": [], "relations": [], "neighbors": []})
                     return
                 try:
                     res = memory.recall_memory(
-                        conn, query=q, feature_key=fk, include_superseded=inc, limit=12
-                    )
+                        conn, query=q, feature_key=fk, include_superseded=inc, limit=12)
                 finally:
                     conn.close()
                 self._send_json(200, res)
@@ -251,12 +601,23 @@ def make_handler(ws: Path):
 
             self._send_json(404, {"error": "Not found"})
 
+        # -- POST --------------------------------------------------------
+
         def do_POST(self) -> None:
+            if _rate_limited(self._client_key(), "POST"):
+                self._send_json(429, {"error": "Rate limit exceeded"})
+                return
             parsed = urlparse(self.path)
+            if not parsed.path.startswith("/api/"):
+                self._send_json(404, {"error": "Not found"})
+                return
+            if not self._authorized():
+                self._send_json(401, {"error": "Unauthorized - thiếu/sai X-ProductOS-Token"})
+                return
             try:
                 body = self._read_json()
-            except Exception:
-                self._send_json(400, {"error": "JSON không hợp lệ."})
+            except Exception as e:
+                self._send_json(400, {"error": f"JSON không hợp lệ: {e}"})
                 return
 
             if parsed.path == "/api/insights":
@@ -292,17 +653,62 @@ def make_handler(ws: Path):
                     self._send_json(code, res)
                     return
 
+            if parsed.path == "/api/action-queue":
+                try:
+                    idx = int(body.get("index", -1))
+                except (TypeError, ValueError):
+                    self._send_json(400, {"error": "Cần index (số thứ tự item)."})
+                    return
+                code, res = _update_action_queue_item(ws, idx, body)
+                self._send_json(code, res)
+                return
+
+            if parsed.path == "/api/prd/brief":
+                code, res = _prd_brief(ws, body)
+                self._send_json(code, res)
+                return
+
+            if parsed.path == "/api/experiments":
+                code, res = _create_experiment(ws, body)
+                self._send_json(code, res)
+                return
+
+            if parsed.path.startswith("/api/experiments/"):
+                parts = parsed.path.strip("/").split("/")
+                if len(parts) == 3 and parts[2].isdigit():
+                    code, res = _update_experiment(ws, int(parts[2]), body)
+                    self._send_json(code, res)
+                    return
+
             self._send_json(404, {"error": "Not found"})
 
     return Handler
 
 
-def serve(ws: Path, host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) -> int:
-    """Khởi chạy Local Web UI cho workspace `ws`."""
-    server = ThreadingHTTPServer((host, port), make_handler(ws))
-    url = f"http://{host}:{server.server_address[1]}"
+def _is_loopback(host: str) -> bool:
+    return host in LOOPBACK_HOSTS or host.startswith("127.")
+
+
+def serve(ws: Path, host: str = "127.0.0.1", port: int = 8765,
+          open_browser: bool = True, allow_remote: bool = False) -> int:
+    """Khởi chạy Web UI cho workspace `ws`.
+
+    host non-loopback bắt buộc allow_remote=True (token auth luôn bật).
+    """
+    if not _is_loopback(host) and not allow_remote:
+        print(f"[!] Từ chối bind {host}: UI có mutation endpoints, không có auth "
+              f"ngoài token. Nếu thật sự cần expose LAN, chạy lại với --allow-remote "
+              f"(khuyến nghị đặt sau reverse proxy + TLS).")
+        return 2
+
+    token = secrets.token_urlsafe(24)
+    server = ThreadingHTTPServer((host, port), make_handler(ws, token))
+    url = f"http://{host}:{server.server_address[1]}/?token={token}"
     print(f"[+] Product OS UI đang chạy tại: {url}")
     print(f"    Workspace: {ws}")
+    if not _is_loopback(host):
+        print(f"    [!] Đang bind non-loopback ({host}) - token auth BẮT BUỘC, "
+              f"không chia sẻ URL này cho người không tin cậy.")
     print("    Nhấn Ctrl+C để dừng.")
     if open_browser:
         try:

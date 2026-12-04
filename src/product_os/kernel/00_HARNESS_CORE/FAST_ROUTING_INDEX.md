@@ -39,7 +39,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **AI citation từ Bing và Clarity** | `packs/web-analytics/ai_citations.md` | Điều kiện kết nối, ý nghĩa từng nguồn và CSV contract. |
 | **Meta Ads (Insights & Guardrails)** | `packs/meta-ads/README.md` | Nạp Meta Marketing API / CSV -> `fact_ads_daily` + đối soát `v_ads_blended_roas`. |
 | **Audit Meta Ads & Blended ROAS** | `.agents/skills/meta-ads-audit/SKILL.md` | Quy trình 4 bước audit ROAS thật, Learning Phase, Creative Fatigue + `packs/meta-ads/benchmarks.yaml`. |
-| **Google Ads (MCP + Ingest + Guardrails)** | `packs/google-ads/README.md` | google-ads-mcp (GAQL query, propose-and-confirm) + ingest API/CSV -> `fact_ads_daily` source=`google_ads`, đối soát True Blended ROAS. |
+| **Google Ads (MCP + Ingest + Guardrails)** | `packs/google-ads/README.md` | google-ads-mcp (GAQL query, propose-and-confirm) + ingest API/CSV -> `fact_ads_daily` source=`google_ads`, đối soát Blended ROAS. |
 | **Nạp Google Ads (API)** | `packs/google-ads/ingest_google_ads_api.py` | GAQL `FROM ad_group` qua REST searchStream + ADC -> `fact_ads_daily`. Env: GOOGLE_ADS_CUSTOMER_ID, GOOGLE_ADS_LOGIN_CUSTOMER_ID. CLI: `product-os ingest google-ads --days 30`. |
 | **Nạp Google Ads (CSV)** | `packs/google-ads/ingest_google_ads_csv.py` | CSV export Google Ads UI -> `fact_ads_daily`. CLI: `product-os ingest google-ads-csv <file.csv>`. |
 | **Nạp doanh thu Backend (CSV)** | `packs/backend-mcp/ingest_commerce_csv.py` | CSV đơn hàng -> `fact_commerce_daily` để đối soát GA4 và Meta Ads. |
@@ -91,7 +91,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | `query_funnel_summary` | Tổng hợp funnel per feature: visits -> engagements -> conversions -> value + CVR. |
 | `query_search` | Top keywords GSC theo impressions: clicks, impressions, ctr, position trung bình. |
 | `query_commerce` | Doanh thu backend theo source (woocommerce/haravan/sapo...) để đối soát GA4. |
-| `query_ads` | Chi tiêu Meta Ads theo campaign và đối soát True Blended ROAS với backend. |
+| `query_ads` | Chi tiêu Meta Ads theo campaign và đối soát Blended ROAS với backend. |
 | `check_ads_action_guard` | Chốt chặn bắt buộc trước khi thực thi hành động Ads (Meta/Google) qua MCP; tham số `platform` chọn nguồn guardrails, `landing_url` kiểm tra sức khỏe trang đích. |
 | `analyze_paid_organic_overlap` | Đối chiếu từ khóa Top Organic (GSC) với chiến dịch Ads đang chi tiền để phát hiện nguy cơ ăn mòn traffic. |
 | `check_search_updates` | Lấy danh sách Google Core/Spam/Ranking updates gần đây từ Google Search Status Dashboard. |
@@ -102,7 +102,17 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | `list_decisions` | Decision audit trail. Lọc theo `IN_PROGRESS`, `ACHIEVED`, `MISSED` hoặc tất cả. |
 | `log_decision` | Ghi quyết định mới vào decision audit trail (closed-loop) và đồng bộ Hybrid Memory. |
 | `log_insight` | Ghi nhận customer insight mới và gắn liên kết feature vào Hybrid Memory. |
-| `recall_memory` | Truy xuất lịch sử quyết định và insight khách hàng qua FTS5 + Graph 1-hop. |
+| `recall_memory` | Truy xuất lịch sử quyết định và insight khách hàng qua FTS5 + Graph 1-hop. `as_of=YYYY-MM-DD` truy vấn trạng thái tại thời điểm đó. |
+| `log_jtbd` | Ghi Job-To-Be-Done có cấu trúc (situation/motivation/outcome/workaround) vào Memory Graph, edge SERVES tới feature. |
+| `feature_intelligence` | Sức khỏe funnel theo feature: CVR từng bước, trend vs kỳ trước, số insight/decision gắn qua graph. Module `product_os.product_intel`. |
+| `generate_prd_brief` | Dàn ý PRD deterministic từ evidence: insights + JTBD + decisions + search demand + striking distance + funnel baseline. |
+| `recommend_initiatives` | Decision engine nhẹ: signals -> initiative ứng viên có RICE score heuristic (striking distance, decay, cannibalization, CVR gap, insight severity). |
+| `evaluate_ab_test` | Đánh giá ý nghĩa thống kê A/B test (two-proportion z-test), wrapper `scripts/lib/ab_test_evaluator.py`. |
+| `agent_run_start` | Mở agent run (goal + plan). Mọi MCP tool call sau đó tự trace vào `agent_steps` - nền tảng resume sau interruption. Module `product_os.agent_runtime`. |
+| `agent_run_finish` | Đóng run hiện tại (DONE/FAILED/PAUSED + summary). |
+| `agent_run_status` | Trạng thái run + toàn bộ steps (tool, tier, duration, error). |
+| `agent_run_resume` | Resume: steps đã xong, steps lỗi, plan còn lại, gợi ý bước kế. |
+| `agent_request_approval` / `agent_resolve_approval` | Hàng đợi phê duyệt human cho action rủi ro trước khi execute. |
 | `get_project_profile` | Project profile non-secret: tên, domain, owner, North Star, funnel stages. |
 | `search_knowledge` | Tìm keyword trong các file knowledge đã đăng ký (registry paths). |
 | `query_index_coverage` | Tổng quan Index Coverage mới nhất từ `fact_index_daily`. |

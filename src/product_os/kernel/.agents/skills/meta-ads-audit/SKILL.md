@@ -1,6 +1,6 @@
 ---
 name: meta-ads-audit
-description: Audit hiệu suất Meta Ads (Facebook/Instagram), đối soát Platform ROAS với True Blended ROAS từ Backend, phát hiện creative fatigue và bảo vệ Learning Phase. Trigger khi user hỏi "audit ads", "tại sao ROAS giảm", "tối ưu Meta Ads", "tăng hay giảm ngân sách ads", "creative fatigue".
+description: Audit hiệu suất Meta Ads (Facebook/Instagram), đối soát Platform ROAS với Blended ROAS từ Backend, phát hiện creative fatigue và bảo vệ Learning Phase. Trigger khi user hỏi "audit ads", "tại sao ROAS giảm", "tối ưu Meta Ads", "tăng hay giảm ngân sách ads", "creative fatigue".
 ---
 
 # SKILL: META ADS AUDIT & ROAS TRUTH CHECK (/meta-ads-audit)
@@ -25,10 +25,10 @@ description: Audit hiệu suất Meta Ads (Facebook/Instagram), đối soát Pla
 1. Đọc `packs/meta-ads/benchmarks.yaml` để lấy ngưỡng mục tiêu của dự án (`target_blended_roas`, `max_cpa`, `max_frequency`, `over_attribution_ratio`). Nếu các giá trị còn `null`, hỏi người dùng xác nhận trước khi kết luận "tốt" hay "xấu".
 2. Gọi MCP tool `query_ads()` (hoặc truy vấn `v_ads_blended_roas` và `fact_ads_daily`).
 
-### Bước 2 - Đối soát Truth Audit (Platform ROAS vs True Blended ROAS)
-- So sánh `platform_roas` (Meta báo cáo) với `true_blended_roas` (`backend_revenue / ad_spend`) trên cửa sổ 7 ngày gần nhất (tránh nhiễu đơn lẻ theo từng ngày).
+### Bước 2 - Đối soát Truth Audit (Platform ROAS vs Blended ROAS)
+- So sánh `platform_roas` (Meta báo cáo) với `blended_roas` (`backend_revenue / ad_spend`) trên cửa sổ 7 ngày gần nhất (tránh nhiễu đơn lẻ theo từng ngày).
 - Nếu `fact_commerce_daily` có `0` dòng: ghi nhận rõ **chưa có doanh thu Backend để đối soát**, chỉ được đánh giá chi phí bề mặt (CPC, CPM, CTR) và không kết luận ROAS thật.
-- Nếu `platform_roas / true_blended_roas > over_attribution_ratio`: gắn cờ **Over-Attributed** để kiểm tra lại CAPI/Pixel deduplication trước khi tăng ngân sách.
+- Nếu `platform_roas / blended_roas > over_attribution_ratio`: gắn cờ **Over-Attributed** để kiểm tra lại CAPI/Pixel deduplication trước khi tăng ngân sách.
 
 ### Bước 3 - Chẩn đoán điểm nghẽn theo tầng
 Kiểm tra lần lượt theo thứ tự:

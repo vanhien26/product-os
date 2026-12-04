@@ -6,7 +6,7 @@ Pack này kết nối **Meta Marketing API** (hoặc file CSV export từ Ads Ma
 
 1. **System User Token (không dùng User Token cá nhân):** Tạo System User trong Meta Business Manager, chỉ gán đúng Ad Account (`act_...`) cần theo dõi. Lưu token vào biến môi trường `META_ACCESS_TOKEN` (ngoài repo).
 2. **Tách quyền Đọc (`ads_read`) và Ghi (`ads_management`):**
-   - Chế độ mặc định khuyến nghị: `access_mode: read_only` (chỉ đọc Insights để tính True Blended ROAS và phát hiện campaign vượt CPA).
+   - Chế độ mặc định khuyến nghị: `access_mode: read_only` (chỉ đọc Insights để tính Blended ROAS và phát hiện campaign vượt CPA).
    - Nếu dùng Meta Ads MCP có quyền `ads_management`: mọi campaign/ad set/ad tạo mới bắt buộc ở trạng thái `PAUSED`, đặt trần Account Spending Limit ở Meta Billing, và mọi lệnh chỉnh ngân sách phải ghi vào `decision_audit_trail` (`log_decision`) kèm `review_date` sau 7 ngày để bảo vệ Learning Phase.
 3. **Không tin ROAS tự báo cáo của Pixel:** Luôn đối soát `ads_reported_revenue` với `backend_revenue` qua view `v_ads_blended_roas` hoặc tool MCP `query_ads`.
 4. **Chốt chặn bắt buộc trước khi ghi:** Luôn gọi MCP tool `check_ads_action_guard` trước bất kỳ lệnh `create_*`, `update_budget`, `update_targeting` nào. Xem đầy đủ checklist thông tin khách hàng cần cung cấp và vai trò của agent tại [00_HARNESS_CORE/OPERATING_LOOP.md](../../00_HARNESS_CORE/OPERATING_LOOP.md#quy-tr%C3%ACnh-set-meta-ads-t%E1%BB%B1-%C4%91%E1%BB%99ng-qua-agent-human-in-the-loop).

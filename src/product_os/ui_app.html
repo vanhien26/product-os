@@ -3,74 +3,66 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Product OS - Local UI</title>
+  <title>Product OS - Workspace</title>
   <style>
     :root {
       --bg: #0f1419; --card: #161d24; --border: #26313d;
       --text: #e6edf3; --muted: #8b98a5; --accent: #3b82f6;
-      --green: #22c55e; --amber: #f59e0b; --red: #ef4444;
+      --green: #22c55e; --amber: #f59e0b; --red: #ef4444; --purple: #a855f7;
     }
     * { box-sizing: border-box; }
-    body {
-      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg); color: var(--text); line-height: 1.5;
-    }
-    header {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 24px; border-bottom: 1px solid var(--border); background: var(--card);
-    }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 24px; border-bottom: 1px solid var(--border); background: var(--card); }
     header h1 { margin: 0; font-size: 18px; font-weight: 600; }
-    .meta-badges { display: flex; gap: 8px; align-items: center; font-size: 12px; }
-    .badge {
-      padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-      background: #1c252e; color: var(--muted);
-    }
+    .meta-badges { display: flex; gap: 8px; align-items: center; font-size: 12px; flex-wrap: wrap; }
+    .badge { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+      background: #1c252e; color: var(--muted); }
     .badge.real { color: var(--green); border-color: #1e462a; }
     .badge.sample { color: var(--amber); border-color: #4a3512; }
-    .badge.ACHIEVED { color: var(--green); }
-    .badge.MISSED { color: var(--red); }
-    .badge.IN_PROGRESS { color: var(--amber); }
+    .badge.ACHIEVED, .badge.CONCLUDED, .badge.done, .badge.ready { color: var(--green); }
+    .badge.MISSED, .badge.STOPPED, .badge.high { color: var(--red); }
+    .badge.IN_PROGRESS, .badge.RUNNING, .badge.medium { color: var(--amber); }
+    .badge.PLANNING, .badge.review, .badge.low { color: var(--muted); }
     .badge.SUPERSEDED { color: var(--muted); text-decoration: line-through; }
-    nav {
-      display: flex; gap: 8px; padding: 12px 24px; border-bottom: 1px solid var(--border);
-    }
-    nav button {
-      background: transparent; color: var(--muted); border: 1px solid transparent;
-      padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500;
-    }
-    nav button.active {
-      background: var(--card); color: var(--text); border-color: var(--border);
-    }
-    main { max-width: 1120px; margin: 0 auto; padding: 20px 24px; }
+    nav { display: flex; gap: 6px; padding: 10px 24px; border-bottom: 1px solid var(--border);
+      overflow-x: auto; }
+    nav button { background: transparent; color: var(--muted); border: 1px solid transparent;
+      padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; white-space: nowrap; }
+    nav button.active { background: var(--card); color: var(--text); border-color: var(--border); }
+    main { max-width: 1200px; margin: 0 auto; padding: 20px 24px; }
     .panel { display: none; }
     .panel.active { display: block; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
-    .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-      padding: 16px; margin-bottom: 16px;
-    }
-    .card h2 { margin: 0 0 12px; font-size: 15px; color: var(--text); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; margin-bottom: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 15px; }
+    .card h3 { margin: 14px 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
     label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
-    input, select, textarea {
-      width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);
-      background: var(--bg); color: var(--text); font-size: 13px;
-    }
-    button.primary {
-      margin-top: 12px; padding: 8px 14px; border-radius: 6px; border: 0;
-      background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; font-size: 13px;
-    }
-    button.small {
-      padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border);
-      background: #1c252e; color: var(--text); cursor: pointer; font-size: 12px;
-    }
+    input, select, textarea { width: 100%; padding: 8px 10px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px; }
+    button.primary { margin-top: 12px; padding: 8px 14px; border-radius: 6px; border: 0;
+      background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; font-size: 13px; }
+    button.small { padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border);
+      background: #1c252e; color: var(--text); cursor: pointer; font-size: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
     th { color: var(--muted); font-weight: 500; }
     .row-inline { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
-    .row-inline > div { flex: 1; min-width: 150px; }
+    .row-inline > div { flex: 1; min-width: 140px; }
     .edge { font-size: 12px; color: var(--muted); padding: 4px 0; border-bottom: 1px dashed var(--border); }
+    .edge b { color: var(--text); }
     .msg { font-size: 13px; margin-top: 8px; color: var(--green); }
     .err { color: var(--red); }
+    .kpi { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 10px; }
+    .kpi .num { font-size: 22px; font-weight: 700; }
+    .kpi .lbl { font-size: 11px; color: var(--muted); }
+    details { margin: 6px 0; }
+    summary { cursor: pointer; font-size: 13px; color: var(--accent); }
+    pre { font-size: 12px; color: var(--muted); overflow: auto; white-space: pre-wrap; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -83,229 +75,403 @@
   </header>
 
   <nav>
-    <button class="active" onclick="switchTab('memory', this)">Memory &amp; Insights</button>
-    <button onclick="switchTab('decisions', this)">Decisions</button>
-    <button onclick="switchTab('overview', this)">Overview</button>
+    <button class="active" data-tab="overview" onclick="switchTab('overview', this)">Overview</button>
+    <button data-tab="opportunities" onclick="switchTab('opportunities', this)">Opportunities</button>
+    <button data-tab="actions" onclick="switchTab('actions', this)">Action Queue</button>
+    <button data-tab="prd" onclick="switchTab('prd', this)">PRD</button>
+    <button data-tab="experiments" onclick="switchTab('experiments', this)">Experiments</button>
+    <button data-tab="decisions" onclick="switchTab('decisions', this)">Decisions</button>
+    <button data-tab="health" onclick="switchTab('health', this)">Data Health</button>
+    <button data-tab="memory" onclick="switchTab('memory', this)">Memory</button>
   </nav>
 
   <main>
-    <section id="tab-memory" class="panel active">
+    <!-- ============ OVERVIEW ============ -->
+    <section id="tab-overview" class="panel active">
+      <div class="grid">
+        <div class="card" style="grid-column: 1 / -1">
+          <h2>Dự án</h2>
+          <div id="projCards" class="kpi">Đang tải...</div>
+          <div id="webHealth"></div>
+        </div>
+        <div class="card">
+          <h2>Funnel theo feature</h2>
+          <div id="funnelTable">Chưa có dữ liệu funnel.</div>
+        </div>
+        <div class="card">
+          <h2>Top keywords (GSC)</h2>
+          <div id="searchTable">Chưa có dữ liệu search.</div>
+        </div>
+        <div class="card">
+          <h2>Index coverage</h2>
+          <div id="indexMini">Chưa inspect URL nào.</div>
+        </div>
+        <div class="card">
+          <h2>Decision outcome</h2>
+          <div id="decisionOutcome">-</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ OPPORTUNITIES ============ -->
+    <section id="tab-opportunities" class="panel">
+      <div class="card">
+        <h2>SEO/Growth opportunities</h2>
+        <div id="oppSummary" class="kpi"></div>
+      </div>
+      <div class="two-col">
+        <div class="card"><h2>Striking distance (hạng 4-20, CTR thấp)</h2><div id="oppStriking">-</div></div>
+        <div class="card"><h2>Cannibalization (nhiều URL cùng keyword)</h2><div id="oppCannibal">-</div></div>
+      </div>
+      <div class="two-col">
+        <div class="card"><h2>Content decay (tụt clicks/position)</h2><div id="oppDecay">-</div></div>
+        <div class="card"><h2>CWV failing</h2><div id="oppCwv">-</div></div>
+      </div>
+      <div class="card"><h2>Index issues mới nhất</h2><div id="oppIndex">-</div></div>
+    </section>
+
+    <!-- ============ ACTION QUEUE ============ -->
+    <section id="tab-actions" class="panel">
+      <div class="card">
+        <h2>Action queue <span id="aqMeta" style="font-weight:400;color:var(--muted);font-size:12px"></span></h2>
+        <div id="aqItems">Chưa có action queue - chạy <code>product-os actions</code> sau khi scan.</div>
+      </div>
+    </section>
+
+    <!-- ============ PRD ============ -->
+    <section id="tab-prd" class="panel">
+      <div class="grid">
+        <div class="card">
+          <h2>Tạo PRD brief từ evidence</h2>
+          <label>Mô tả vấn đề / cơ hội *</label>
+          <textarea id="prdProblem" rows="3" placeholder="vd: Tỷ lệ hoàn tất đăng ký thấp ở bước KYC..."></textarea>
+          <div class="row-inline">
+            <div><label>Feature key</label><input id="prdFeature" placeholder="kyc" /></div>
+            <div style="flex:0 0 auto"><button class="primary" style="margin-top:18px" onclick="genPrd()">Sinh brief</button></div>
+          </div>
+          <div id="prdMsg" class="msg"></div>
+          <div id="prdResult" style="margin-top:10px"></div>
+        </div>
+        <div class="card">
+          <h2>PRD template</h2>
+          <div id="prdFiles"></div>
+          <details><summary>Xem PRD_MASTER_TEMPLATE</summary><pre id="prdTemplate">Đang tải...</pre></details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ EXPERIMENTS ============ -->
+    <section id="tab-experiments" class="panel">
+      <div class="card">
+        <h2>Experiment mới</h2>
+        <div class="row-inline">
+          <div style="flex:2"><label>Tên experiment *</label><input id="expName" placeholder="vd: A/B test CTA màu ở landing" /></div>
+          <div><label>Gắn decision ID (tùy chọn)</label><input id="expDecision" type="number" placeholder="-" /></div>
+        </div>
+        <label>Hypothesis</label>
+        <textarea id="expHyp" rows="2" placeholder="Nếu đổi X thì metric Y tăng Z% vì..."></textarea>
+        <button class="primary" onclick="createExperiment()">Tạo experiment</button>
+        <div id="expMsg" class="msg"></div>
+      </div>
+      <div class="card">
+        <h2>Experiments</h2>
+        <table><thead><tr><th>ID</th><th>Tên</th><th>Hypothesis</th><th>Decision</th><th>Status</th><th>Kết quả</th><th></th></tr></thead>
+        <tbody id="expTable"></tbody></table>
+      </div>
+    </section>
+
+    <!-- ============ DECISIONS ============ -->
+    <section id="tab-decisions" class="panel">
+      <div class="card">
+        <h2>Ghi Quyết định mới (Closed-Loop)</h2>
+        <div class="row-inline">
+          <div style="flex:2"><label>Tên quyết định *</label><input id="decName" placeholder="vd: Hiển thị phí ship sớm ở giỏ hàng" /></div>
+          <div><label>Metric *</label><input id="decMetric" placeholder="vd: checkout_cvr" /></div>
+          <div><label>Feature Key</label><input id="decFeature" placeholder="checkout" /></div>
+        </div>
+        <div class="row-inline">
+          <div><label>Baseline</label><input id="decBase" type="number" step="any" value="0" /></div>
+          <div><label>Target</label><input id="decTarget" type="number" step="any" value="0" /></div>
+          <div><label>Chiều tốt</label><select id="decDir"><option value="higher">higher</option><option value="lower">lower</option></select></div>
+          <div><label>Hạn đối soát *</label><input id="decDate" type="date" /></div>
+        </div>
+        <div class="row-inline">
+          <div><label>Gắn Insight IDs</label><input id="decInsights" placeholder="vd: 1, 2" /></div>
+          <div><label>Thay thế Decision ID cũ</label><input id="decSupersedes" type="number" placeholder="-" /></div>
+        </div>
+        <button class="primary" onclick="submitDecision()">Lưu Quyết định</button>
+        <div id="decMsg" class="msg"></div>
+      </div>
+      <div class="card">
+        <h2>Sổ cái Quyết định (Decision Audit Trail)</h2>
+        <div id="decSummary" class="kpi"></div>
+        <table>
+          <thead><tr><th>ID</th><th>Quyết định</th><th>Metric</th><th>Baseline / Target</th><th>Thực tế</th><th>Hạn</th><th>Trạng thái</th><th></th></tr></thead>
+          <tbody id="decTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ DATA HEALTH ============ -->
+    <section id="tab-health" class="panel">
+      <div id="healthContent">Đang tải...</div>
+    </section>
+
+    <!-- ============ MEMORY ============ -->
+    <section id="tab-memory" class="panel">
       <div class="card">
         <h2>Truy xuất Hybrid Memory (FTS5 + Graph 1-hop)</h2>
         <div class="row-inline">
-          <div style="flex:2">
-            <label>Từ khóa tìm kiếm</label>
-            <input id="memQuery" placeholder="vd: phí ship, checkout, onboarding..." />
-          </div>
-          <div>
-            <label>Feature Key</label>
-            <input id="memFeature" placeholder="vd: checkout" />
-          </div>
+          <div style="flex:2"><label>Từ khóa tìm kiếm</label><input id="memQuery" placeholder="vd: phí ship, checkout, onboarding..." /></div>
+          <div><label>Feature Key</label><input id="memFeature" placeholder="vd: checkout" /></div>
           <div style="flex:0 0 auto">
-            <label><input type="checkbox" id="memSuperseded" style="width:auto" /> Hiện cả bản cũ (SUPERSEDED)</label>
+            <label><input type="checkbox" id="memSuperseded" style="width:auto" /> Hiện cả bản cũ</label>
             <button class="primary" style="margin-top:0" onclick="searchMemory()">Tìm kiếm</button>
           </div>
         </div>
         <div id="memResults" style="margin-top:14px"></div>
       </div>
-
       <div class="grid">
         <div class="card">
           <h2>Ghi Customer Insight mới</h2>
           <label>Vấn đề khách hàng (Pain point) *</label>
           <textarea id="insPain" rows="2" placeholder="Khách thoát ở bước thanh toán vì..."></textarea>
           <div class="row-inline">
-            <div>
-              <label>Feature Key</label>
-              <input id="insFeature" placeholder="checkout" />
-            </div>
-            <div>
-              <label>Nguồn</label>
-              <select id="insSource">
-                <option value="interview">interview</option>
-                <option value="support_ticket">support_ticket</option>
-                <option value="survey">survey</option>
-                <option value="review">review</option>
-              </select>
-            </div>
-            <div>
-              <label>Mức độ (1-5)</label>
-              <input id="insSeverity" type="number" min="1" max="5" value="4" />
-            </div>
+            <div><label>Feature Key</label><input id="insFeature" placeholder="checkout" /></div>
+            <div><label>Nguồn</label><select id="insSource">
+              <option value="interview">interview</option><option value="support_ticket">support_ticket</option>
+              <option value="survey">survey</option><option value="review">review</option></select></div>
+            <div><label>Mức độ (1-5)</label><input id="insSeverity" type="number" min="1" max="5" value="4" /></div>
           </div>
           <label>Trích dẫn nguyên văn</label>
           <input id="insQuote" placeholder="Câu nói thực tế của khách hàng..." />
           <button class="primary" onclick="submitInsight()">Lưu Insight</button>
           <div id="insMsg" class="msg"></div>
         </div>
-
-        <div class="card">
-          <h2>Insights gần nhất</h2>
-          <div id="recentInsights">Đang tải...</div>
-        </div>
-      </div>
-    </section>
-
-    <section id="tab-decisions" class="panel">
-      <div class="card">
-        <h2>Ghi Quyết định mới (Closed-Loop)</h2>
-        <div class="row-inline">
-          <div style="flex:2">
-            <label>Tên quyết định *</label>
-            <input id="decName" placeholder="vd: Hiển thị phí ship sớm ở giỏ hàng" />
-          </div>
-          <div>
-            <label>Metric *</label>
-            <input id="decMetric" placeholder="vd: checkout_cvr" />
-          </div>
-          <div>
-            <label>Feature Key</label>
-            <input id="decFeature" placeholder="checkout" />
-          </div>
-        </div>
-        <div class="row-inline">
-          <div>
-            <label>Baseline</label>
-            <input id="decBase" type="number" step="any" value="0" />
-          </div>
-          <div>
-            <label>Target</label>
-            <input id="decTarget" type="number" step="any" value="0" />
-          </div>
-          <div>
-            <label>Chiều tốt</label>
-            <select id="decDir">
-              <option value="higher">higher (cao hơn tốt)</option>
-              <option value="lower">lower (thấp hơn tốt)</option>
-            </select>
-          </div>
-          <div>
-            <label>Hạn đối soát *</label>
-            <input id="decDate" type="date" />
-          </div>
-        </div>
-        <div class="row-inline">
-          <div>
-            <label>Gắn Insight IDs (cách nhau dấu phẩy)</label>
-            <input id="decInsights" placeholder="vd: 1, 2" />
-          </div>
-          <div>
-            <label>Thay thế Decision ID cũ (nếu có)</label>
-            <input id="decSupersedes" type="number" placeholder="vd: 1" />
-          </div>
-        </div>
-        <button class="primary" onclick="submitDecision()">Lưu Quyết định</button>
-        <div id="decMsg" class="msg"></div>
-      </div>
-
-      <div class="card">
-        <h2>Sổ cái Quyết định (Decision Audit Trail)</h2>
-        <table>
-          <thead>
-            <tr><th>ID</th><th>Quyết định</th><th>Metric</th><th>Baseline / Target</th><th>Thực tế</th><th>Hạn</th><th>Trạng thái</th><th></th></tr>
-          </thead>
-          <tbody id="decTable"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section id="tab-overview" class="panel">
-      <div class="card">
-        <h2>Tổng quan Workspace</h2>
-        <pre id="overviewJson" style="font-size:12px; color:var(--muted); overflow:auto"></pre>
+        <div class="card"><h2>Insights gần nhất</h2><div id="recentInsights">Đang tải...</div></div>
       </div>
     </section>
   </main>
 
   <script>
+    const TOKEN = "__PRODUCT_OS_TOKEN__";
+    const H = {'Content-Type': 'application/json', 'X-ProductOS-Token': TOKEN};
+
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function fmtN(n) { return n == null ? '-' : Number(n).toLocaleString('vi-VN'); }
+    function api(path, opts) {
+      opts = opts || {};
+      opts.headers = Object.assign({}, H, opts.headers || {});
+      return fetch(path, opts).then(async r => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+        return d;
+      });
     }
     function switchTab(id, btn) {
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
       document.getElementById('tab-' + id).classList.add('active');
-      btn.classList.add('active');
+      if (btn) btn.classList.add('active'); else document.querySelector(`nav button[data-tab="${id}"]`)?.classList.add('active');
+      loadTab(id);
     }
+    function loadTab(id) {
+      ({overview: loadOverview, opportunities: loadOpportunities, actions: loadActions,
+        prd: loadPrd, experiments: loadExperiments, decisions: loadDecisions,
+        health: loadHealth, memory: loadMemory})[id]?.();
+    }
+    function rows2html(rows, cols) {
+      if (!rows || !rows.length) return '<div class="edge">Không có dữ liệu.</div>';
+      return '<table><thead><tr>' + cols.map(c => `<th>${c[1]}</th>`).join('') + '</tr></thead><tbody>' +
+        rows.map(r => '<tr>' + cols.map(c => `<td>${c[0](r)}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
+    }
+
+    // ---------- OVERVIEW ----------
     async function loadOverview() {
-      const r = await fetch('/api/overview');
-      const data = await r.json();
-      const ctx = data.context || {};
-      const proj = ctx.project || {};
-      document.getElementById('projTitle').textContent = 'Product OS - ' + (proj.name || ctx.workspace || 'Workspace');
+      const data = await api('/api/overview');
+      const ctx = data.context || {}; const proj = ctx.project || {};
+      document.getElementById('projTitle').textContent = 'Product OS - ' + (proj.name || 'Workspace');
       const mode = (ctx.dataset || {}).dataset_mode || 'unknown';
       const db = document.getElementById('datasetBadge');
-      db.textContent = 'dataset: ' + mode;
-      db.className = 'badge ' + (mode === 'real' ? 'real' : 'sample');
+      db.textContent = 'dataset: ' + mode; db.className = 'badge ' + (mode === 'real' ? 'real' : 'sample');
       const decs = ctx.decisions || {};
-      document.getElementById('decisionBadge').textContent = `in_progress: ${decs.in_progress || 0} | overdue: ${decs.overdue || 0}`;
+      document.getElementById('decisionBadge').textContent = `decisions: ${decs.in_progress || 0} in-progress, ${decs.overdue || 0} overdue`;
 
-      const insHtml = (data.insights || []).slice(0, 10).map(i =>
+      const wh = ctx.web_health || {};
+      document.getElementById('projCards').innerHTML = [
+        ['Domain', proj.domain || '-'], ['Website', proj.website_url || '-'],
+        ['Last ingest', (ctx.dataset || {}).last_ingest_at || '-'],
+        ['Scan issues', wh.web_scan ? wh.web_scan.issues_count : '-'],
+        ['CWV checked', wh.cwv ? wh.cwv.urls_checked : '-'],
+      ].map(([l, v]) => `<div><div class="num" style="font-size:15px">${esc(v)}</div><div class="lbl">${l}</div></div>`).join('');
+      document.getElementById('webHealth').innerHTML = wh.web_scan
+        ? `<div class="edge">Scan gần nhất: ${esc(wh.web_scan.scanned_at || '?')} - ${wh.web_scan.pages_scanned} trang, ${wh.web_scan.issues_count} issues</div>` : '';
+
+      document.getElementById('funnelTable').innerHTML = rows2html(data.funnel, [
+        [r => esc(r.feature_name), 'Feature'], [r => fmtN(r.visits), 'Visits'],
+        [r => fmtN(r.engagements), 'Engagements'], [r => fmtN(r.conversions), 'Conv.'],
+        [r => r.engagement_cvr_pct != null ? r.engagement_cvr_pct + '%' : '-', 'Eng CVR'],
+        [r => r.conversion_cvr_pct != null ? r.conversion_cvr_pct + '%' : '-', 'Conv CVR'],
+        [r => fmtN(r.revenue), 'Revenue'],
+      ]);
+      document.getElementById('searchTable').innerHTML = rows2html(data.top_search, [
+        [r => esc(r.keyword), 'Keyword'], [r => fmtN(r.clicks), 'Clicks'],
+        [r => fmtN(r.impressions), 'Impr.'], [r => r.ctr != null ? r.ctr + '%' : '-', 'CTR'],
+        [r => r.avg_position != null ? r.avg_position : '-', 'Pos'],
+      ]);
+      document.getElementById('indexMini').innerHTML = ctx.web_health ? '-' : 'Chạy product-os ingest gsc-inspect';
+      renderDecisionOutcome((data.decisions || []));
+    }
+    function renderDecisionOutcome(decs) {
+      const s = {}; decs.forEach(d => s[d.status] = (s[d.status] || 0) + 1);
+      const done = (s.ACHIEVED || 0) + (s.MISSED || 0);
+      const rate = done ? Math.round(s.ACHIEVED / done * 100) : null;
+      document.getElementById('decisionOutcome').innerHTML =
+        `<div class="kpi">` +
+        `<div><div class="num" style="color:var(--green)">${s.ACHIEVED || 0}</div><div class="lbl">ACHIEVED</div></div>` +
+        `<div><div class="num" style="color:var(--red)">${s.MISSED || 0}</div><div class="lbl">MISSED</div></div>` +
+        `<div><div class="num" style="color:var(--amber)">${s.IN_PROGRESS || 0}</div><div class="lbl">IN PROGRESS</div></div>` +
+        `<div><div class="num">${rate != null ? rate + '%' : '-'}</div><div class="lbl">Hit rate</div></div></div>`;
+    }
+
+    // ---------- OPPORTUNITIES ----------
+    async function loadOpportunities() {
+      const d = await api('/api/opportunities');
+      const parts = [];
+      const aq = (d.action_queue && d.action_queue.items) || [];
+      const sev = {}; aq.forEach(i => sev[i.severity] = (sev[i.severity] || 0) + 1);
+      const sd = (d.striking_distance || {}).keywords_found || 0;
+      const cb = (d.cannibalization || {}).keywords_found || 0;
+      const cd = (d.content_decay || {}).pages_found || (d.content_decay || {}).pages ? (d.content_decay.pages || []).length : 0;
+      const cwvFail = (d.cwv && d.cwv.failing || []).length;
+      const idxIssues = d.index_coverage ? d.index_coverage.issues_count : 0;
+      document.getElementById('oppSummary').innerHTML = [
+        [aq.length, 'Action items'], [sd, 'Striking distance'], [cb, 'Cannibalization'],
+        [cd, 'Content decay'], [cwvFail, 'CWV failing'], [idxIssues, 'Index issues'],
+      ].map(([n, l]) => `<div><div class="num">${fmtN(n)}</div><div class="lbl">${l}</div></div>`).join('');
+
+      const kwCols = [[r => esc(r.keyword || r.query || ''), 'Keyword'],
+        [r => fmtN(r.impressions), 'Impr'], [r => r.position != null ? r.position : (r.avg_position ?? '-'), 'Pos'],
+        [r => r.ctr != null ? r.ctr + '%' : '-', 'CTR']];
+      document.getElementById('oppStriking').innerHTML = rows2html((d.striking_distance || {}).keywords || [], kwCols);
+      document.getElementById('oppCannibal').innerHTML = rows2html((d.cannibalization || {}).keywords || [], [
+        [r => esc(r.keyword || r.query || ''), 'Keyword'], [r => fmtN(r.url_count || r.urls), 'URLs'],
+        [r => fmtN(r.impressions), 'Impr']]);
+      document.getElementById('oppDecay').innerHTML = rows2html((d.content_decay || {}).pages || [], [
+        [r => esc((r.url || '').slice(0, 60)), 'URL'], [r => fmtN(r.prev_clicks), 'Prev clicks'],
+        [r => fmtN(r.cur_clicks), 'Cur clicks'], [r => r.clicks_drop_pct != null ? r.clicks_drop_pct + '%' : '-', 'Drop']]);
+      document.getElementById('oppCwv').innerHTML = rows2html((d.cwv || {}).failing || [], [
+        [r => esc((r.url || '').slice(0, 60)), 'URL'], [r => r.lcp ?? '-', 'LCP'],
+        [r => r.perf ?? '-', 'Perf']]);
+      document.getElementById('oppIndex').innerHTML = rows2html((d.index_coverage || {}).rows || [], [
+        [r => esc((r.url || '').slice(0, 60)), 'URL'], [r => esc(r.verdict || ''), 'Verdict'],
+        [r => esc(r.coverage_state || ''), 'Coverage'], [r => esc(r.page_fetch_state || ''), 'Fetch']]);
+    }
+
+    // ---------- ACTION QUEUE ----------
+    async function loadActions() {
+      const d = await api('/api/action-queue');
+      document.getElementById('aqMeta').textContent =
+        d.website_url ? ` - ${d.website_url} (scan ${d.scanned_at || '?'})` : '';
+      const items = d.items || [];
+      if (!items.length) {
+        document.getElementById('aqItems').innerHTML =
+          '<div class="edge">Chưa có action queue. Chạy: <code>product-os actions</code> sau khi có web_scan.json.</div>';
+        return;
+      }
+      document.getElementById('aqItems').innerHTML = '<table><thead><tr><th>#</th><th>Mức</th><th>Code</th><th>URL</th><th>Fix gợi ý</th><th>Thiếu evidence</th><th>Status</th><th>Owner</th><th></th></tr></thead><tbody>' +
+        items.map((it, i) => `<tr>
+          <td>${i + 1}</td><td><span class="badge ${esc(it.severity)}">${esc(it.severity)}</span></td>
+          <td>${esc(it.code)}</td><td style="max-width:220px;word-break:break-all">${esc(it.url)}</td>
+          <td style="max-width:220px">${esc(it.suggested_fix || '')}</td>
+          <td style="max-width:200px;color:var(--muted)">${esc(it.missing_evidence || '')}</td>
+          <td><span class="badge">${esc(it.status || 'needs_review')}</span></td>
+          <td>${esc(it.owner || '-')}</td>
+          <td><button class="small" onclick="aqUpdate(${i}, 'done')">Done</button>
+              <button class="small" onclick="aqUpdate(${i}, 'wontfix')">Won't fix</button></td>
+        </tr>`).join('') + '</tbody></table>';
+    }
+    async function aqUpdate(i, status) {
+      try { await api('/api/action-queue', {method: 'POST', body: JSON.stringify({index: i, status})}); loadActions(); }
+      catch (e) { alert(e.message); }
+    }
+
+    // ---------- PRD ----------
+    async function loadPrd() {
+      const d = await api('/api/prd');
+      document.getElementById('prdFiles').innerHTML = (d.files || []).map(f => `<div class="edge"><b>${esc(f)}</b></div>`).join('');
+      document.getElementById('prdTemplate').textContent = d.template || 'Không có template.';
+    }
+    async function genPrd() {
+      const msg = document.getElementById('prdMsg'); msg.className = 'msg';
+      try {
+        const d = await api('/api/prd/brief', {method: 'POST', body: JSON.stringify({
+          problem: document.getElementById('prdProblem').value,
+          feature_key: document.getElementById('prdFeature').value})});
+        document.getElementById('prdResult').innerHTML =
+          `<div class="card" style="margin:0"><pre>${esc(JSON.stringify(d, null, 2))}</pre></div>`;
+        msg.textContent = 'Đã sinh PRD brief từ evidence.';
+      } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
+    }
+
+    // ---------- EXPERIMENTS ----------
+    async function loadExperiments() {
+      const d = await api('/api/experiments');
+      const exps = d.experiments || [];
+      document.getElementById('expTable').innerHTML = exps.map(e => `<tr>
+        <td>#${e.id}</td><td>${esc(e.name)}</td>
+        <td style="max-width:240px">${esc(e.hypothesis || '')}</td>
+        <td>${e.decision_id ? '#' + e.decision_id : '-'}</td>
+        <td><span class="badge ${esc(e.status)}">${esc(e.status)}</span></td>
+        <td style="max-width:200px">${esc(e.result_notes || '')}</td>
+        <td>${e.status !== 'CONCLUDED' && e.status !== 'STOPPED'
+          ? `<button class="small" onclick="expStatus(${e.id},'RUNNING')">Run</button>
+             <button class="small" onclick="expStatus(${e.id},'CONCLUDED')">Kết luận</button>
+             <button class="small" onclick="expStatus(${e.id},'STOPPED')">Dừng</button>` : ''}</td>
+      </tr>`).join('') || '<tr><td colspan="7">Chưa có experiment.</td></tr>';
+    }
+    async function createExperiment() {
+      const msg = document.getElementById('expMsg'); msg.className = 'msg';
+      try {
+        await api('/api/experiments', {method: 'POST', body: JSON.stringify({
+          name: document.getElementById('expName').value,
+          hypothesis: document.getElementById('expHyp').value,
+          decision_id: document.getElementById('expDecision').value || null})});
+        msg.textContent = 'Đã tạo experiment.';
+        document.getElementById('expName').value = ''; document.getElementById('expHyp').value = '';
+        loadExperiments();
+      } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
+    }
+    async function expStatus(id, status) {
+      try { await api('/api/experiments/' + id, {method: 'POST', body: JSON.stringify({status})}); loadExperiments(); }
+      catch (e) { alert(e.message); }
+    }
+
+    // ---------- DECISIONS ----------
+    async function loadDecisions() {
+      const d = await api('/api/decisions');
+      renderDecisionOutcome(d.decisions || []);
+      const s = d.summary || {};
+      document.getElementById('decSummary').innerHTML = Object.entries(s).map(([k, v]) =>
+        `<span class="badge ${esc(k)}">${esc(k)}: ${v}</span>`).join(' ');
+      document.getElementById('decTable').innerHTML = (d.decisions || []).map(x => `
+        <tr><td>#${x.id}</td><td>${esc(x.decision_name)}</td><td>${esc(x.metric_name)}</td>
+        <td>${x.baseline_val} -> ${x.target_val}</td><td>${x.actual_val ?? '-'}</td>
+        <td>${esc(x.review_date)}</td><td><span class="badge ${esc(x.status)}">${esc(x.status)}</span></td>
+        <td>${x.status === 'IN_PROGRESS' ? `<button class="small" onclick="closeDecision(${x.id})">Đóng</button>` : ''}</td></tr>`
+      ).join('') || '<tr><td colspan="8">Chưa có quyết định nào.</td></tr>';
+      const ins = (await api('/api/overview')).insights || [];
+      document.getElementById('recentInsights').innerHTML = ins.slice(0, 10).map(i =>
         `<div class="edge"><b>#${i.id}</b> [${esc(i.feature_key || 'general')}] (${i.severity}/5) ${esc(i.pain_point)}</div>`
       ).join('') || '<div class="edge">Chưa có insight nào.</div>';
-      document.getElementById('recentInsights').innerHTML = insHtml;
-
-      const decRows = (data.decisions || []).map(d => `
-        <tr>
-          <td>#${d.id}</td>
-          <td>${esc(d.decision_name)}</td>
-          <td>${esc(d.metric_name)}</td>
-          <td>${d.baseline_val} -> ${d.target_val}</td>
-          <td>${d.actual_val ?? '-'}</td>
-          <td>${esc(d.review_date)}</td>
-          <td><span class="badge ${esc(d.status)}">${esc(d.status)}</span></td>
-          <td>${d.status === 'IN_PROGRESS' ? `<button class="small" onclick="closeDecision(${d.id})">Đóng</button>` : ''}</td>
-        </tr>`).join('') || '<tr><td colspan="8">Chưa có quyết định nào.</td></tr>';
-      document.getElementById('decTable').innerHTML = decRows;
-      document.getElementById('overviewJson').textContent = JSON.stringify(ctx, null, 2);
     }
-
-    async function searchMemory() {
-      const q = document.getElementById('memQuery').value;
-      const fk = document.getElementById('memFeature').value;
-      const inc = document.getElementById('memSuperseded').checked ? '1' : '0';
-      const r = await fetch(`/api/memory?q=${encodeURIComponent(q)}&feature_key=${encodeURIComponent(fk)}&include_superseded=${inc}`);
-      const d = await r.json();
-      const seeds = (d.seeds || []).map(s =>
-        `<div class="edge"><span class="badge ${esc(s.status)}">${esc(s.status)}</span> <b>${esc(s.node_id)}</b>: ${esc(s.title)} <span style="color:var(--muted)">(${esc(s.summary)})</span></div>`
-      ).join('');
-      const rels = (d.relations || []).map(e =>
-        `<div class="edge">${esc(e.src_node)} --<b>${esc(e.relation)}</b>--&gt; ${esc(e.dst_node)} (${esc(e.created_at)})</div>`
-      ).join('');
-      document.getElementById('memResults').innerHTML =
-        `<div><b>Nodes khớp (${(d.seeds||[]).length}):</b>${seeds || '<div class="edge">Không tìm thấy node phù hợp.</div>'}</div>` +
-        `<div style="margin-top:10px"><b>Liên kết đồ thị (${(d.relations||[]).length}):</b>${rels || '<div class="edge">Chưa có cạnh liên kết.</div>'}</div>`;
-    }
-
-    async function submitInsight() {
-      const msg = document.getElementById('insMsg');
-      msg.className = 'msg';
-      const r = await fetch('/api/insights', {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({
-          pain_point: document.getElementById('insPain').value,
-          feature_key: document.getElementById('insFeature').value,
-          source: document.getElementById('insSource').value,
-          severity: Number(document.getElementById('insSeverity').value),
-          evidence_quote: document.getElementById('insQuote').value,
-        })
-      });
-      const d = await r.json();
-      if (!r.ok) { msg.className = 'msg err'; msg.textContent = d.error || 'Lỗi'; return; }
-      msg.textContent = `Đã lưu insight #${d.id} (${d.node_id})`;
-      document.getElementById('insPain').value = '';
-      document.getElementById('insQuote').value = '';
-      loadOverview();
-      searchMemory();
-    }
-
     async function submitDecision() {
-      const msg = document.getElementById('decMsg');
-      msg.className = 'msg';
+      const msg = document.getElementById('decMsg'); msg.className = 'msg';
       const rawIns = document.getElementById('decInsights').value.split(',').map(x => x.trim()).filter(Boolean);
-      const r = await fetch('/api/decisions', {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({
+      try {
+        await api('/api/decisions', {method: 'POST', body: JSON.stringify({
           decision_name: document.getElementById('decName').value,
           metric_name: document.getElementById('decMetric').value,
           feature_key: document.getElementById('decFeature').value,
@@ -314,30 +480,87 @@
           metric_direction: document.getElementById('decDir').value,
           review_date: document.getElementById('decDate').value,
           insight_ids: rawIns,
-          supersedes_decision_id: document.getElementById('decSupersedes').value || null,
-        })
-      });
-      const d = await r.json();
-      if (!r.ok) { msg.className = 'msg err'; msg.textContent = d.error || 'Lỗi'; return; }
-      msg.textContent = `Đã lưu quyết định #${d.id}`;
-      loadOverview();
-      searchMemory();
+          supersedes_decision_id: document.getElementById('decSupersedes').value || null})});
+        msg.textContent = 'Đã lưu quyết định.';
+        loadDecisions(); loadOverview();
+      } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
     }
-
     async function closeDecision(id) {
       const val = prompt(`Nhập giá trị thực tế (actual_val) cho quyết định #${id}:`);
       if (val === null || val.trim() === '') return;
-      const r = await fetch(`/api/decisions/${id}/close`, {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ actual_val: Number(val) })
-      });
-      if (r.ok) { loadOverview(); searchMemory(); }
+      try { await api(`/api/decisions/${id}/close`, {method: 'POST', body: JSON.stringify({actual_val: Number(val)})});
+        loadDecisions(); loadOverview(); } catch (e) { alert(e.message); }
     }
 
-    const d = new Date(); d.setDate(d.getDate() + 14);
-    document.getElementById('decDate').value = d.toISOString().slice(0, 10);
-    loadOverview();
-    searchMemory();
+    // ---------- DATA HEALTH ----------
+    async function loadHealth() {
+      const d = await api('/api/data-health');
+      const pf = d.preflight || {}; const gates = pf.gates || {};
+      let html = '<div class="card"><h2>Preflight gates</h2><table><thead><tr><th>Gate</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead><tbody>';
+      for (const [k, g] of Object.entries(gates)) {
+        const st = g.status || g.state || '?';
+        html += `<tr><td>${esc(k)}</td><td><span class="badge ${st === 'pass' || st === 'ok' ? 'ACHIEVED' : st === 'fail' || st === 'blocked' ? 'MISSED' : 'IN_PROGRESS'}">${esc(st)}</span></td>
+          <td style="max-width:400px;color:var(--muted)">${esc(JSON.stringify(g.details || g.reason || g).slice(0, 200))}</td></tr>`;
+      }
+      html += '</tbody></table></div>';
+      html += '<div class="card"><h2>Data mart tables</h2><table><thead><tr><th>Table</th><th>Rows</th></tr></thead><tbody>' +
+        Object.entries(d.tables || {}).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v == null ? '?' : fmtN(v)}</td></tr>`).join('') +
+        '</tbody></table></div>';
+      const meta = d.meta || {};
+      html += '<div class="card"><h2>Ingest meta</h2><pre>' + esc(JSON.stringify(meta, null, 2).slice(0, 3000)) + '</pre></div>';
+      if (d.freshness) {
+        html += '<div class="card"><h2>Knowledge freshness</h2><pre>' + esc(JSON.stringify(d.freshness, null, 2).slice(0, 3000)) + '</pre></div>';
+      }
+      document.getElementById('healthContent').innerHTML = html;
+    }
+
+    // ---------- MEMORY ----------
+    async function loadMemory() {
+      searchMemory();
+      const d = await api('/api/overview');
+      const ins = d.insights || [];
+      document.getElementById('recentInsights').innerHTML = ins.slice(0, 10).map(i =>
+        `<div class="edge"><b>#${i.id}</b> [${esc(i.feature_key || 'general')}] (${i.severity}/5) ${esc(i.pain_point)}</div>`
+      ).join('') || '<div class="edge">Chưa có insight nào.</div>';
+    }
+    async function searchMemory() {
+      const q = document.getElementById('memQuery').value;
+      const fk = document.getElementById('memFeature').value;
+      const inc = document.getElementById('memSuperseded').checked ? '1' : '0';
+      try {
+        const d = await api(`/api/memory?q=${encodeURIComponent(q)}&feature_key=${encodeURIComponent(fk)}&include_superseded=${inc}`);
+        const seeds = (d.seeds || []).map(s =>
+          `<div class="edge"><span class="badge ${esc(s.status)}">${esc(s.status)}</span> <b>${esc(s.node_id)}</b>: ${esc(s.title)} <span style="color:var(--muted)">(${esc(s.summary)})</span></div>`).join('');
+        const rels = (d.relations || []).map(e =>
+          `<div class="edge">${esc(e.src_node)} --<b>${esc(e.relation)}</b>--&gt; ${esc(e.dst_node)} (${esc(e.created_at)})</div>`).join('');
+        document.getElementById('memResults').innerHTML =
+          `<div><b>Nodes khớp (${(d.seeds||[]).length}):</b>${seeds || '<div class="edge">Không tìm thấy node phù hợp.</div>'}</div>` +
+          `<div style="margin-top:10px"><b>Liên kết đồ thị (${(d.relations||[]).length}):</b>${rels || '<div class="edge">Chưa có cạnh liên kết.</div>'}</div>`;
+      } catch (e) { document.getElementById('memResults').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    }
+    async function submitInsight() {
+      const msg = document.getElementById('insMsg'); msg.className = 'msg';
+      try {
+        const d = await api('/api/insights', {method: 'POST', body: JSON.stringify({
+          pain_point: document.getElementById('insPain').value,
+          feature_key: document.getElementById('insFeature').value,
+          source: document.getElementById('insSource').value,
+          severity: Number(document.getElementById('insSeverity').value),
+          evidence_quote: document.getElementById('insQuote').value})});
+        msg.textContent = `Đã lưu insight #${d.id} (${d.node_id || ''})`;
+        document.getElementById('insPain').value = ''; document.getElementById('insQuote').value = '';
+        loadMemory();
+      } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
+    }
+
+    // ---------- boot ----------
+    const d0 = new Date(); d0.setDate(d0.getDate() + 14);
+    document.getElementById('decDate').value = d0.toISOString().slice(0, 10);
+    if (TOKEN === '__PRODUCT_OS_TOKEN__' || !TOKEN) {
+      document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif">Unauthorized - mở UI bằng URL có ?token= in trong terminal.</div>';
+    } else {
+      loadTab('overview');
+    }
   </script>
 </body>
 </html>

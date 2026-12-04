@@ -57,6 +57,15 @@ ingest:
   cadence: "{{INGEST_CADENCE}}"                # daily | weekly | manual
   report_cadence: "{{REPORT_CADENCE}}"         # weekly | monthly | on_demand
 
+# Hợp đồng dữ liệu (data contract) - assumption chuẩn hóa cho cách diễn giải Data Mart.
+# Các fact table join theo cột `date` nguyên ngày, CHƯA áp attribution window;
+# currency của từng row lưu trong cột `currency` của fact table tương ứng.
+data_contract:
+  timezone: "{{DATA_TIMEZONE}}"                # timezone chuẩn cho mọi cột date - PHẢI khớp timezone property GA4
+  currency: "{{DATA_CURRENCY}}"                # đơn vị tiền tệ chuẩn của Data Mart
+  attribution_window_days: "{{ATTRIBUTION_WINDOW_DAYS}}"  # cửa sổ attribution ads quy ước (vd: 7 ngày) - chỉ là metadata, fact tables chưa áp window khi join
+  conversion_definition: "{{CONVERSION_DEFINITION}}"      # định nghĩa 1 conversion chuẩn (vd: đơn hàng backend thành công) - số liệu platform tự báo có thể khác
+
 # Nguồn dữ liệu (data sources) - khai báo để agent biết ingest từ đâu.
 # Với dự án web, stack chuẩn là GA4 + GSC + GTM (xem packs/web-analytics/).
 # Mỗi dự án tự viết adapter trong scripts/ hoặc packs/<domain>/.

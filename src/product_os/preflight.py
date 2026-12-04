@@ -282,6 +282,7 @@ def _check_freshness(ws: Path) -> dict[str, Any]:
             WARN,
             "Chưa có báo cáo knowledge freshness",
             "Chạy product-os knowledge-check",
+            blocks_llm=True,
         )
     sources = payload.get("sources") or []
     if sources:
@@ -324,6 +325,7 @@ def _check_freshness(ws: Path) -> dict[str, Any]:
             WARN,
             message,
             "Chạy product-os knowledge-check; không dùng nguồn stale để kết luận kỳ hiện tại",
+            blocks_llm=True,
             details=details,
         )
     return _gate("freshness", PASS, "Không có nguồn stale/unknown/missing", details=details)
@@ -574,7 +576,10 @@ def build_preflight(ws: Path) -> dict[str, Any]:
     analysis_allowed = not analysis_blocks
     ready = analysis_allowed and not fails
     routing = next(gate for gate in gates if gate["name"] == "routing")
-    llm_allowed = ready and routing["status"] == PASS
+    llm_blocked = any(
+        gate["status"] != PASS and gate["blocks_llm"] for gate in gates
+    )
+    llm_allowed = ready and routing["status"] == PASS and not llm_blocked
     mcp_ready = all(
         gate["status"] == PASS for gate in gates if gate["name"] in ("mcp", "cli")
     )

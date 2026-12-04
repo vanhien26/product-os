@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS fact_funnel_daily (
     feature_id TEXT NOT NULL,
     step_1_visits INTEGER DEFAULT 0,         -- Lượt tiếp cận / hiển thị
     step_2_engagements INTEGER DEFAULT 0,    -- Tương tác sâu / trải nghiệm thử
-    step_3_conversions INTEGER DEFAULT 0,    -- Hoàn tất hành động chuyển đổi chính
+    step_3_conversions REAL DEFAULT 0,       -- Hoàn tất hành động chuyển đổi chính (GA4/ads có thể trả số lẻ do attribution)
     step_4_value_events INTEGER DEFAULT 0,   -- Phát sinh giá trị / giao dịch / doanh thu
     revenue_vnd REAL DEFAULT 0,              -- Doanh thu (đơn vị tiền tệ của dự án, đổi tên nếu cần)
     PRIMARY KEY (date, feature_id),
@@ -150,13 +150,33 @@ CREATE TABLE IF NOT EXISTS fact_ads_daily (
     impressions INTEGER DEFAULT 0,
     clicks INTEGER DEFAULT 0,
     reach INTEGER DEFAULT 0,
-    conversions INTEGER DEFAULT 0,
+    conversions REAL DEFAULT 0,            -- conversions từ ads platform, có thể lẻ (view-through attribution)
     reported_revenue REAL DEFAULT 0,
     PRIMARY KEY (date, source, account_id, campaign_id, adset_id)
 );
 
--- 8. View đối soát Ads Spend với doanh thu thật (Backend) và GA4 theo ngày
-CREATE VIEW IF NOT EXISTS v_ads_blended_roas AS
+-- 8. Lineage ingest: mỗi lần adapter ghi nhận 1 dòng (ai chạy, khoảng ngày, bao nhiêu rows).
+-- mark_source_real() trong packs/web-analytics/_ingest_common.py tự ghi status='success'.
+CREATE TABLE IF NOT EXISTS ingest_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_at TEXT NOT NULL DEFAULT (datetime('now')),
+    source TEXT NOT NULL,
+    adapter TEXT DEFAULT '',
+    date_from TEXT DEFAULT '',
+    date_to TEXT DEFAULT '',
+    rows_upserted INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'success',
+    note TEXT DEFAULT ''
+);
+
+-- 9. View đối soát Ads Spend với doanh thu thật (Backend) và GA4 theo ngày.
+-- GIỚI HẠN đã biết (không phải incremental/causal ROAS):
+--   - Join date = date: bỏ qua attribution window (spend hôm nay có thể convert sau vài ngày).
+--   - backend_revenue là TỔNG doanh thu mọi kênh, không chỉ revenue do ads mang lại.
+--   - Chỉ trả ngày có ads spend; ngày có revenue không spend vắng mặt.
+--   - Dùng làm sanity check cấp tổng, KHÔNG dùng kết luận hiệu quả từng campaign.
+DROP VIEW IF EXISTS v_ads_blended_roas;
+CREATE VIEW v_ads_blended_roas AS
 WITH ads AS (
     SELECT date,
            SUM(spend) AS ad_spend,
@@ -183,12 +203,12 @@ SELECT
     COALESCE(g.ga4_revenue, 0) AS ga4_revenue,
     COALESCE(c.backend_orders, 0) AS backend_orders,
     ROUND(a.ads_reported_revenue / NULLIF(a.ad_spend, 0), 2) AS platform_roas,
-    ROUND(COALESCE(c.backend_revenue, 0) / NULLIF(a.ad_spend, 0), 2) AS true_blended_roas
+    ROUND(COALESCE(c.backend_revenue, 0) / NULLIF(a.ad_spend, 0), 2) AS blended_roas
 FROM ads a
 LEFT JOIN commerce c ON a.date = c.date
 LEFT JOIN ga4 g ON a.date = g.date;
 
--- 7. Hybrid Memory: customer_insights + Lightweight Temporal Graph + FTS5
+-- 10. Hybrid Memory: customer_insights + Lightweight Temporal Graph + FTS5
 CREATE TABLE IF NOT EXISTS customer_insights (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL,

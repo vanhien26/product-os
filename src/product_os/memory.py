@@ -9,8 +9,21 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import unicodedata
 from datetime import datetime
 from typing import Iterable
+
+
+def _vn_norm(text: str) -> str:
+    """Chuẩn hóa tiếng Việt cho FTS: bỏ dấu, lowercase, gộp khoảng trắng.
+
+    FTS5 unicode61 không fold dấu tiếng Việt - index/query phải cùng dạng
+    normalized thì 'cach dang ky' mới match 'cách đăng ký'.
+    """
+    decomposed = unicodedata.normalize("NFD", text or "")
+    stripped = "".join(c for c in decomposed if unicodedata.category(c) != "Mn")
+    stripped = stripped.replace("đ", "d").replace("Đ", "d")
+    return re.sub(r"\s+", " ", stripped).strip().lower()
 
 
 def _today() -> str:
@@ -71,6 +84,46 @@ def ensure_memory_tables(conn: sqlite3.Connection) -> None:
                 tokenize='unicode61'
             );
         """)
+        _rebuild_fts_if_needed(conn)
+
+
+_FTS_NORM_VERSION = "vn_norm_v1"
+
+
+def _rebuild_fts_if_needed(conn: sqlite3.Connection) -> None:
+    """Rebuild memory_fts sang dạng normalized khi version đổi hoặc lệch số dòng.
+
+    DB cũ index text thô (còn dấu) - đánh version qua meta.memory_fts_norm_version.
+    """
+    try:
+        row = conn.execute(
+            "SELECT value FROM meta WHERE key = 'memory_fts_norm_version'"
+        ).fetchone()
+        version = row[0] if row else None
+    except sqlite3.Error:
+        version = None
+    try:
+        fts_count = conn.execute("SELECT COUNT(*) FROM memory_fts").fetchone()[0]
+        node_count = conn.execute("SELECT COUNT(*) FROM memory_nodes").fetchone()[0]
+    except sqlite3.Error:
+        return
+    if version == _FTS_NORM_VERSION and fts_count == node_count:
+        return
+    conn.execute("DELETE FROM memory_fts")
+    for nid, title, summary in conn.execute(
+        "SELECT node_id, title, summary FROM memory_nodes"
+    ).fetchall():
+        conn.execute(
+            "INSERT INTO memory_fts (node_id, title, summary) VALUES (?, ?, ?)",
+            (nid, _vn_norm(title), _vn_norm(summary)),
+        )
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('memory_fts_norm_version', ?)",
+            (_FTS_NORM_VERSION,),
+        )
+    except sqlite3.Error:
+        pass
 
 
 def upsert_node(
@@ -101,7 +154,7 @@ def upsert_node(
     conn.execute("DELETE FROM memory_fts WHERE node_id = ?", (node_id,))
     conn.execute(
         "INSERT INTO memory_fts (node_id, title, summary) VALUES (?, ?, ?)",
-        (node_id, title, summary),
+        (node_id, _vn_norm(title), _vn_norm(summary)),
     )
 
 
@@ -146,6 +199,49 @@ def add_edge(
         )
 
 
+def _find_duplicate_insight(
+    conn: sqlite3.Connection, pain_point: str, source: str, segment: str
+) -> dict | None:
+    """Tìm insight trùng (cùng source+segment, pain_point giống nhau bỏ dấu).
+
+    Dùng FTS để lấy ứng viên rồi so normalized pain_point - chặn insight
+    trùng lặp do ghi lại cùng một phát hiện dưới cách viết khác nhau.
+    """
+    if not _table_exists(conn, "memory_fts"):
+        return None
+    fts_q = _fts_tokens(pain_point)
+    if not fts_q:
+        return None
+    target = _vn_norm(pain_point)
+    try:
+        rows = conn.execute(
+            """
+            SELECT n.node_id FROM memory_fts f
+            JOIN memory_nodes n ON n.node_id = f.node_id
+            WHERE memory_fts MATCH ? AND n.node_type = 'insight'
+            LIMIT 10
+            """,
+            (fts_q,),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return None
+    for (node_id,) in rows:
+        try:
+            iid = int(str(node_id).split(":", 1)[1])
+        except (IndexError, ValueError):
+            continue
+        row = conn.execute(
+            "SELECT id, source, segment, pain_point FROM customer_insights WHERE id = ?",
+            (iid,),
+        ).fetchone()
+        if not row:
+            continue
+        if row[1] == source and (row[2] or "") == (segment or "") and _vn_norm(row[3]) == target:
+            return {"id": row[0], "node_id": node_id, "source": row[1],
+                    "segment": row[2] or "", "pain_point": row[3]}
+    return None
+
+
 def log_insight(
     conn: sqlite3.Connection,
     pain_point: str,
@@ -156,8 +252,22 @@ def log_insight(
     severity: int = 3,
     created_at: str | None = None,
 ) -> dict:
-    """Ghi 1 customer insight mới và đồng bộ vào Graph + FTS5."""
+    """Ghi 1 customer insight mới và đồng bộ vào Graph + FTS5.
+
+    Nếu pain_point trùng (bỏ dấu, cùng source+segment) với insight đã có,
+    trả về insight cũ với duplicate=True thay vì insert mới.
+    """
     ensure_memory_tables(conn)
+    dup = _find_duplicate_insight(conn, pain_point, source, segment or "")
+    if dup:
+        return {
+            "id": dup["id"],
+            "node_id": dup["node_id"],
+            "created_at": "",
+            "feature_key": feature_key,
+            "severity": None,
+            "duplicate": True,
+        }
     sev = max(1, min(5, int(severity)))
     date_str = created_at or _today()
     with conn:
@@ -199,6 +309,64 @@ def log_insight(
         "feature_key": feature_key,
         "severity": sev,
     }
+
+
+def log_jtbd(
+    conn: sqlite3.Connection,
+    situation: str,
+    motivation: str,
+    outcome: str,
+    feature_key: str = "",
+    workaround: str = "",
+    evidence: str = "",
+    created_at: str | None = None,
+) -> dict:
+    """Ghi 1 Jobs-To-Be-Done có cấu trúc vào memory graph.
+
+    JTBD khác customer_insight (insight = pain quan sát được; JTBD = phát biểu
+    công việc người dùng muốn hoàn thành). node_id deterministic theo
+    feature + outcome chuẩn hóa -> ghi lại cùng JTBD là update, không tạo trùng.
+    """
+    ensure_memory_tables(conn)
+    date_str = created_at or _today()
+    slug_src = _vn_norm(outcome or situation)[:48]
+    slug = re.sub(r"[^a-z0-9]+", "-", slug_src).strip("-") or "jtbd"
+    scope = feature_key or "general"
+    node_id = f"jtbd:{scope}:{slug}"
+
+    existed = conn.execute(
+        "SELECT 1 FROM memory_nodes WHERE node_id = ?", (node_id,)
+    ).fetchone() is not None
+
+    title = (outcome or situation).strip()[:120]
+    parts = [
+        f"Situation: {situation.strip()}",
+        f"Motivation: {motivation.strip()}",
+        f"Outcome: {outcome.strip()}",
+    ]
+    if workaround.strip():
+        parts.append(f"Workaround: {workaround.strip()}")
+    if evidence.strip():
+        parts.append(f"Evidence: {evidence.strip()}")
+    parts.append(f"Feature: {feature_key or '-'}")
+
+    with conn:
+        upsert_node(
+            conn,
+            node_id=node_id,
+            node_type="jtbd",
+            title=title,
+            summary=" | ".join(parts),
+            status="ACTIVE",
+            valid_from=date_str,
+        )
+        if feature_key:
+            feat_node = f"feature:{feature_key}"
+            ensure_stub_node(conn, feat_node, "feature", feature_key)
+            add_edge(conn, node_id, "SERVES", feat_node, created_at=date_str)
+
+    return {"node_id": node_id, "created_at": date_str,
+            "feature_key": feature_key, "updated": existed}
 
 
 def sync_decision_node(
@@ -286,10 +454,25 @@ def update_decision_status(
 
 
 def _fts_tokens(query: str) -> str:
-    tokens = re.findall(r"[\w]+", query, flags=re.UNICODE)
+    tokens = re.findall(r"[\w]+", _vn_norm(query), flags=re.UNICODE)
     if not tokens:
         return ""
     return " OR ".join(f'"{t}"' for t in tokens[:12])
+
+
+def _node_valid_at(row: sqlite3.Row, as_of: str | None, include_superseded: bool) -> bool:
+    """Node có hợp lệ tại thời điểm as_of (YYYY-MM-DD) không.
+
+    as_of=None -> lọc theo trạng thái hiện tại (mặc định che SUPERSEDED/valid_to).
+    as_of set  -> truy vấn lịch sử: valid_from <= as_of < valid_to (valid_to NULL = còn hiệu lực).
+    """
+    if as_of:
+        vf = row["valid_from"] or ""
+        vt = row["valid_to"]
+        return vf <= as_of and (vt is None or vt > as_of)
+    if not include_superseded and (row["status"] == "SUPERSEDED" or row["valid_to"] is not None):
+        return False
+    return True
 
 
 def recall_memory(
@@ -298,9 +481,13 @@ def recall_memory(
     feature_key: str = "",
     node_types: Iterable[str] | None = None,
     include_superseded: bool = False,
+    as_of: str | None = None,
     limit: int = 5,
 ) -> dict:
-    """Truy xuất ngữ cảnh bằng FTS5 + mở rộng 1-hop trên Graph (an toàn với DB read-only)."""
+    """Truy xuất ngữ cảnh bằng FTS5 + mở rộng 1-hop trên Graph (an toàn với DB read-only).
+
+    as_of (YYYY-MM-DD): truy vấn trạng thái memory tại thời điểm đó thay vì hiện tại.
+    """
     if not _table_exists(conn, "memory_nodes"):
         return {
             "query": query,
@@ -317,7 +504,7 @@ def recall_memory(
     allowed_types = set(node_types) if node_types else None
 
     def _keep(row: sqlite3.Row) -> bool:
-        if not include_superseded and (row["status"] == "SUPERSEDED" or row["valid_to"] is not None):
+        if not _node_valid_at(row, as_of, include_superseded):
             return False
         if allowed_types and row["node_type"] not in allowed_types:
             return False
@@ -363,12 +550,35 @@ def recall_memory(
                 if len(seed_rows) >= limit:
                     break
 
+    # Fallback accent-insensitive: LIKE trên raw text không bắt được query
+    # khác dấu tiếng Việt. Quét ứng viên gần nhất, so substring trên bản normalized.
+    if query and len(seed_rows) < limit:
+        norm_q = _vn_norm(query)
+        norm_tokens = [t for t in norm_q.split() if t]
+        if norm_tokens:
+            rows = conn.execute(
+                "SELECT * FROM memory_nodes ORDER BY valid_from DESC LIMIT 200"
+            ).fetchall()
+            for r in rows:
+                if len(seed_rows) >= limit:
+                    break
+                if r["node_id"] in seen_ids or not _keep(r):
+                    continue
+                hay = _vn_norm(f"{r['title']} {r['summary']}")
+                if all(t in hay for t in norm_tokens):
+                    seed_rows.append(r)
+                    seen_ids.add(r["node_id"])
+
     if feature_key:
         feat_id = f"feature:{feature_key}"
         feat_row = conn.execute(
             "SELECT * FROM memory_nodes WHERE node_id = ?", (feat_id,)
         ).fetchone()
-        if feat_row and feat_row["node_id"] not in seen_ids and _keep(feat_row):
+        # Feature node là seed cấu trúc để mở rộng graph - bỏ qua node_types filter
+        # (filter chỉ áp cho evidence: insight/jtbd/decision...).
+        if feat_row and feat_row["node_id"] not in seen_ids and _node_valid_at(
+            feat_row, as_of, include_superseded
+        ):
             seed_rows.append(feat_row)
             seen_ids.add(feat_id)
 
@@ -392,7 +602,7 @@ def recall_memory(
             SELECT src_node, relation, dst_node, weight, created_at
             FROM memory_edges
             WHERE src_node IN ({placeholders}) OR dst_node IN ({placeholders})
-            ORDER BY created_at DESC
+            ORDER BY weight DESC, created_at DESC
             """,
             id_list + id_list,
         ).fetchall()
@@ -411,7 +621,7 @@ def recall_memory(
             list(neighbor_ids),
         ).fetchall()
         for nr in nrows:
-            if include_superseded or (nr["status"] != "SUPERSEDED" and nr["valid_to"] is None):
+            if _node_valid_at(nr, as_of, include_superseded):
                 neighbors.append(dict(nr))
 
     return {

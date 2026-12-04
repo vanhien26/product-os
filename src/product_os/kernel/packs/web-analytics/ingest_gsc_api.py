@@ -163,7 +163,9 @@ def ingest(start: date, end: date, with_page: bool) -> int:
             "INSERT OR REPLACE INTO meta (key, value) VALUES "
             "('last_ingest_attempt_at', datetime('now'))")
         if total > 0:
-            mark_source_real(conn, "gsc")
+            mark_source_real(conn, "gsc", adapter="ingest_gsc_api",
+                             date_from=start.isoformat(), date_to=end.isoformat(),
+                             rows_upserted=total)
             conn.execute(
                 "INSERT OR REPLACE INTO meta (key, value) VALUES "
                 "('last_ingest_at', datetime('now'))")

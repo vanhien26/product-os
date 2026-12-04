@@ -202,11 +202,11 @@ def evaluate_ads_signals(conn: sqlite3.Connection, benchmarks_path: Path) -> lis
     blended_roas = be_rev / spend
     if blended_roas > 0 and (platform_roas / blended_roas) > over_ratio:
         signals.append(
-            f"OVER_ATTRIBUTED_ADS: Platform ROAS ({platform_roas:.2f}x) lệch >{over_ratio:.1f}x so với True Blended ROAS ({blended_roas:.2f}x) trong 7 ngày qua"
+            f"OVER_ATTRIBUTED_ADS: Platform ROAS ({platform_roas:.2f}x) lệch >{over_ratio:.1f}x so với Blended ROAS ({blended_roas:.2f}x) trong 7 ngày qua"
         )
     if target_roas is not None and blended_roas < float(target_roas):
         signals.append(
-            f"LOW_BLENDED_ROAS: True Blended ROAS ({blended_roas:.2f}x) thấp hơn ngưỡng mục tiêu ({float(target_roas):.2f}x)"
+            f"LOW_BLENDED_ROAS: Blended ROAS ({blended_roas:.2f}x) thấp hơn ngưỡng mục tiêu ({float(target_roas):.2f}x)"
         )
 
     try:

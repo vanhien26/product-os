@@ -237,13 +237,16 @@ def cmd_ui(root: str, rest: list) -> int:
     p.add_argument("--host", default="127.0.0.1", help="Host bind (mặc định 127.0.0.1)")
     p.add_argument("--port", type=int, default=8765, help="Port HTTP (mặc định 8765)")
     p.add_argument("--no-open", action="store_true", help="Không tự mở trình duyệt")
+    p.add_argument("--allow-remote", action="store_true",
+                   help="Cho phép bind non-loopback (0.0.0.0/LAN) - token auth vẫn bắt buộc")
     args = p.parse_args(rest)
 
     ws = ws_or_fail(root)
     if not ws:
         return 1
     from .ui_server import serve
-    return serve(ws, host=args.host, port=args.port, open_browser=not args.no_open)
+    return serve(ws, host=args.host, port=args.port, open_browser=not args.no_open,
+                 allow_remote=args.allow_remote)
 
 
 DISPATCH = {

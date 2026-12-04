@@ -208,7 +208,7 @@ class TestMcpServer(unittest.TestCase):
         ads = mcp_server.query_ads()
         self.assertEqual(len(ads["campaigns"]), 1)
         self.assertEqual(ads["campaigns"][0]["platform_roas"], 5.0)
-        self.assertEqual(ads["blended_daily"][0]["true_blended_roas"], 3.0)
+        self.assertEqual(ads["blended_daily"][0]["blended_roas"], 3.0)
 
     def test_google_ads_csv_ingest(self):
         csv_path = self.ws / "gads.csv"
@@ -390,6 +390,273 @@ class TestGscGrowth(unittest.TestCase):
         # Cannibalization warning phải bắt được cụm keyword trùng topic
         self.assertTrue(any("vay tien online" == c["keyword"]
                             for c in res["outline"]["cannibalization_warnings"]))
+
+
+class TestMemory(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.db = Path(self.tmp) / "analytics.sqlite"
+        conn = sqlite3.connect(self.db)
+        conn.executescript(
+            (REPO_ROOT / "src/product_os/kernel/" "07_ANALYTICS" / "schema.sql")
+            .read_text(encoding="utf-8"))
+        conn.close()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _conn(self):
+        conn = sqlite3.connect(self.db)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def test_fts_matches_vietnamese_without_diacritics(self):
+        from product_os import memory
+        conn = self._conn()
+        memory.log_insight(conn, "Người dùng không hiểu cách đăng ký",
+                           source="interview", segment="new_user")
+        # Query không dấu phải match insight có dấu
+        res = memory.recall_memory(conn, query="cach dang ky", node_types=["insight"])
+        self.assertTrue(any("đăng ký" in (s["title"] or "") for s in res["seeds"]))
+        conn.close()
+
+    def test_as_of_returns_historical_state(self):
+        from product_os import memory
+        conn = self._conn()
+        memory.sync_decision_node(conn, 1, "Tang gia tri v1", "mau", 100, 200,
+                                  status="DONE", logged_at="2026-01-10")
+        memory.sync_decision_node(conn, 2, "Tang gia tri v2", "mau", 100, 300,
+                                  status="IN_PROGRESS", logged_at="2026-02-01",
+                                  supersedes_decision_id=1)
+        # Hiện tại: decision 1 đã SUPERSEDED -> bị lọc
+        now = memory.recall_memory(conn, node_types=["decision"])
+        now_ids = {s["node_id"] for s in now["seeds"]}
+        self.assertNotIn("decision:1", now_ids)
+        # As-of trước khi bị supersede: decision 1 còn hiệu lực
+        past = memory.recall_memory(conn, node_types=["decision"], as_of="2026-01-20")
+        past_ids = {s["node_id"] for s in past["seeds"]}
+        self.assertIn("decision:1", past_ids)
+        conn.close()
+
+    def test_log_insight_dedup_ignores_diacritics_and_source(self):
+        from product_os import memory
+        conn = self._conn()
+        first = memory.log_insight(conn, "Khó khăn khi nạp tiền lần đầu",
+                                   source="interview", segment="new_user")
+        # Cùng pain_point khác dấu + cùng source/segment -> duplicate
+        dup = memory.log_insight(conn, "Kho khan khi nap tien lan dau",
+                                 source="interview", segment="new_user")
+        self.assertTrue(dup.get("duplicate"))
+        self.assertEqual(dup["id"], first["id"])
+        # Khác source -> insight mới, không bị chặn
+        other = memory.log_insight(conn, "Khó khăn khi nạp tiền lần đầu",
+                                   source="survey", segment="new_user")
+        self.assertNotEqual(other["id"], first["id"])
+        conn.close()
+
+
+class TestProductIntel(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.db = Path(self.tmp) / "analytics.sqlite"
+        conn = sqlite3.connect(self.db)
+        conn.executescript(
+            (REPO_ROOT / "src/product_os/kernel/" "07_ANALYTICS" / "schema.sql")
+            .read_text(encoding="utf-8"))
+        conn.execute(
+            "INSERT INTO dim_features (feature_id, feature_name, category, zone, "
+            "status, created_at) VALUES ('f1', 'Tính năng 1', 'core', 'foundation', "
+            "'active', date('now', '-60 days'))")
+        # Kỳ này (28 ngày gần nhất): 1000 visits, 40 conv -> CVR 4%
+        # Kỳ trước: 500 visits -> delta +100%
+        conn.executemany(
+            "INSERT INTO fact_funnel_daily (date, feature_id, step_1_visits, "
+            "step_2_engagements, step_3_conversions, step_4_value_events, revenue_vnd) "
+            "VALUES (date('now', ?), 'f1', ?, ?, ?, ?, ?)",
+            [
+                ("-5 days", 400, 200, 16, 8, 800.0),
+                ("-20 days", 600, 300, 24, 12, 1200.0),
+                ("-40 days", 500, 250, 10, 5, 500.0),
+            ],
+        )
+        # Search demand cho PRD brief + recommend
+        conn.executemany(
+            "INSERT INTO fact_search_daily (date, keyword, clicks, impressions, "
+            "ctr, position, page) VALUES (date('now', '-5 days'), ?, ?, ?, ?, ?, ?)",
+            [
+                ("vay tien online", 30, 900, 3.3, 6.0, "https://t.local/a"),
+                ("vay tien online", 20, 700, 2.9, 7.5, "https://t.local/b"),
+                ("the tin dung la gi", 15, 5000, 0.3, 10.0, "https://t.local/c"),
+            ],
+        )
+        conn.commit()
+        conn.close()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _conn(self):
+        conn = sqlite3.connect(self.db)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def test_log_jtbd_creates_node_and_feature_edge(self):
+        from product_os import memory
+        conn = self._conn()
+        res = memory.log_jtbd(
+            conn,
+            situation="Khách mới cần tiền gấp trong ngày",
+            motivation="Chi phí sinh hoạt phát sinh đột xuất",
+            outcome="Vay được tiền trong 15 phút",
+            feature_key="f1",
+            workaround="Vay nóng bên ngoài lãi cao",
+        )
+        self.assertTrue(res["node_id"].startswith("jtbd:f1:"))
+        self.assertFalse(res["updated"])
+        # Node jtbd tồn tại và recall được
+        rec = memory.recall_memory(conn, node_types=["jtbd"])
+        self.assertIn(res["node_id"], {s["node_id"] for s in rec["seeds"]})
+        # Edge SERVES -> feature:f1 tồn tại
+        edge = conn.execute(
+            "SELECT 1 FROM memory_edges WHERE src_node=? AND dst_node='feature:f1'",
+            (res["node_id"],)).fetchone()
+        self.assertIsNotNone(edge)
+        # Ghi lại cùng JTBD -> update, không trùng
+        res2 = memory.log_jtbd(
+            conn, situation="Khách mới cần tiền gấp trong ngày",
+            motivation="Chi phí sinh hoạt phát sinh đột xuất",
+            outcome="Vay được tiền trong 15 phút",
+            feature_key="f1")
+        self.assertTrue(res2["updated"])
+        conn.close()
+
+    def test_feature_intelligence_cvr_and_delta(self):
+        from product_os.product_intel import feature_intelligence
+        res = feature_intelligence(self._conn(), days=28)
+        f = next(x for x in res["features"] if x["feature_id"] == "f1")
+        self.assertEqual(f["visits"], 1000)
+        self.assertEqual(f["conversions"], 40)
+        self.assertAlmostEqual(f["cvr_to_conversion_pct"], 4.0)
+        # 1000 vs 500 kỳ trước -> +100%
+        self.assertAlmostEqual(f["visits_delta_pct"], 100.0)
+        conn = self._conn()
+        conn.close()
+
+    def test_generate_prd_brief_assembles_evidence(self):
+        from product_os import memory
+        from product_os.product_intel import generate_prd_brief
+        conn = self._conn()
+        memory.log_insight(conn, "Khách sợ lãi suất ẩn",
+                           source="interview", segment="new_user", feature_key="f1")
+        memory.log_jtbd(conn, "Cần tiền gấp", "Trả chi phí đột xuất",
+                        "Có tiền trong ngày", feature_key="f1")
+        res = generate_prd_brief(conn, problem="vay tien online", feature_key="f1")
+        out = res["outline"]
+        self.assertEqual(res["problem"], "vay tien online")
+        self.assertGreater(res["evidence_counts"]["insights"], 0)
+        self.assertGreater(res["evidence_counts"]["jtbds"], 0)
+        # Striking distance: keyword hạng 10 impressions cao phải xuất hiện
+        sd_kws = [k.get("keyword") for k in out["search_demand"]["striking_distance_opportunities"]]
+        self.assertIn("the tin dung la gi", sd_kws)
+        # Baseline feature có dữ liệu funnel
+        self.assertEqual(out["current_baseline"]["feature_id"], "f1")
+        conn.close()
+
+    def test_recommend_initiatives_scores_candidates(self):
+        from product_os.product_intel import recommend_initiatives
+        res = recommend_initiatives(self._conn(), days=28)
+        names = [c["name"] for c in res["candidates"]]
+        # Cannibalization: vay tien online có 2 URL
+        self.assertTrue(any("cannibalization" in n.lower() for n in names))
+        # Feature CVR 4% > ngưỡng 2% nên không có candidate product fix
+        self.assertFalse(any("CVR" in n for n in names))
+        # RICE scores sorted desc
+        scores = [c["rice"] for c in res["candidates"]]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+        conn = self._conn()
+        conn.close()
+
+
+class TestAgentRuntime(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.db = Path(self.tmp) / "analytics.sqlite"
+        conn = sqlite3.connect(self.db)
+        conn.executescript(
+            (REPO_ROOT / "src/product_os/kernel/" "07_ANALYTICS" / "schema.sql")
+            .read_text(encoding="utf-8"))
+        conn.close()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_run_lifecycle_and_resume(self):
+        from product_os import agent_runtime as ar
+        run = ar.start_run(self.db, goal="audit funnel", plan=["query_funnel", "log_decision"])
+        rid = run["run_id"]
+        ar.log_step(self.db, rid, "query_funnel", (), {"days": 28}, "DONE", 12)
+        ar.log_step(self.db, rid, "log_decision", (), {"name": "x"}, "ERROR", 5, "db locked")
+        status = ar.get_run(self.db, rid)
+        self.assertEqual(status["step_count"], 2)
+        self.assertEqual(status["steps"][1]["status"], "ERROR")
+        # Resume: biết tool nào xong, tool nào lỗi, plan còn lại
+        res = ar.resume_run(self.db, rid)
+        self.assertIn("query_funnel", res["completed_tools"])
+        self.assertEqual(len(res["failed_steps"]), 1)
+        self.assertIn("log_decision", res["pending_plan"])
+        ar.finish_run(self.db, rid, status="PAUSED", summary="chờ data")
+        self.assertEqual(ar.get_run(self.db, rid)["status"], "PAUSED")
+
+    def test_traced_call_logs_step_and_error(self):
+        from product_os import agent_runtime as ar
+        rid = ar.start_run(self.db, goal="t")["run_id"]
+
+        def ok_tool(x: int) -> dict:
+            return {"result": x}
+
+        def bad_tool() -> dict:
+            return {"error": "no data"}
+
+        def crash_tool():
+            raise ValueError("boom")
+
+        wrapped_ok = ar.traced_call(self.db, rid, ok_tool)
+        wrapped_bad = ar.traced_call(self.db, rid, bad_tool)
+        wrapped_crash = ar.traced_call(self.db, rid, crash_tool)
+
+        self.assertEqual(wrapped_ok(5), {"result": 5})
+        self.assertEqual(wrapped_bad(), {"error": "no data"})
+        with self.assertRaises(ValueError):
+            wrapped_crash()
+
+        status = ar.get_run(self.db, rid)
+        self.assertEqual([s["status"] for s in status["steps"]],
+                         ["DONE", "ERROR", "ERROR"])
+        # args_summary không lộ giá trị tham số
+        self.assertNotIn("5", status["steps"][0]["args_summary"])
+
+    def test_approval_flow(self):
+        from product_os import agent_runtime as ar
+        rid = ar.start_run(self.db, goal="t")["run_id"]
+        req = ar.request_approval(self.db, rid, "update_budget",
+                                  {"campaign": "cmp_1", "pct": 20})
+        self.assertEqual(req["status"], "PENDING")
+        run = ar.get_run(self.db, rid)
+        self.assertEqual(run["approvals"][0]["status"], "PENDING")
+        res = ar.resolve_approval(self.db, req["approval_id"], approve=True)
+        self.assertEqual(res["status"], "APPROVED")
+        # Resolve lần 2 -> NOT_FOUND (đã resolved)
+        self.assertEqual(
+            ar.resolve_approval(self.db, req["approval_id"], approve=False)["status"],
+            "NOT_FOUND")
+
+    def test_tool_tiers_cover_mutating_tools(self):
+        from product_os import agent_runtime as ar
+        # Tool ghi nội bộ phải có tier write; external guard có tier external
+        self.assertEqual(ar.TOOL_TIERS["log_decision"], "write")
+        self.assertEqual(ar.TOOL_TIERS["check_ads_action_guard"], "external")
+        # Tool đọc mặc định read
+        self.assertEqual(ar.TOOL_TIERS.get("query_ads", ar.DEFAULT_TIER), "read")
 
 
 class TestSecretsVault(unittest.TestCase):

@@ -56,13 +56,13 @@ def _load_account_from_config() -> tuple[str, str]:
         return "", "VND"
 
 
-def _extract_purchase(actions: list, action_values: list) -> tuple[int, float]:
+def _extract_purchase(actions: list, action_values: list) -> tuple[float, float]:
     conv = 0
     rev = 0.0
     purchase_types = ("purchase", "offsite_conversion.fb_pixel_purchase", "omni_purchase")
     for item in actions or []:
         if item.get("action_type") in purchase_types:
-            conv = max(conv, int(float(item.get("value", 0))))
+            conv = max(conv, float(item.get("value", 0)))
     for item in action_values or []:
         if item.get("action_type") in purchase_types:
             rev = max(rev, float(item.get("value", 0)))
@@ -156,7 +156,7 @@ def main() -> int:
         if not ensure_not_sample(conn):
             return 1
         rows = fetch_insights(token, account_id, args.days, currency)
-        count = upsert_ads_rows(conn, rows)
+        count = upsert_ads_rows(conn, rows, adapter="ingest_meta_ads_api")
         conn.commit()
         print(f"[+] Đã nạp {count} dòng Meta Ads Insights vào fact_ads_daily.")
     finally:

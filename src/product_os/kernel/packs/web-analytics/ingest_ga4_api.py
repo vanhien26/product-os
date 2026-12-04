@@ -344,7 +344,7 @@ def ingest(start: str, end: str, map_path: Path) -> int:
                 client, prop_id, start, end, step["metric"], step["filters"])
             index = STEP_COLUMNS.index(step["column"])
             for d, v in values.items():
-                daily.setdefault(d, [0, 0, 0, 0, 0.0])[index] = int(v)
+                daily.setdefault(d, [0, 0, 0, 0, 0.0])[index] = float(v) if index == 2 else int(v)
 
         rev_map = {}
         if feat["revenue"]:
@@ -397,7 +397,9 @@ def ingest(start: str, end: str, map_path: Path) -> int:
             "INSERT OR REPLACE INTO meta (key, value) VALUES "
             "('last_ingest_attempt_at', datetime('now'))")
         if total_rows > 0:
-            mark_source_real(conn, "ga4")
+            mark_source_real(conn, "ga4", adapter="ingest_ga4_api",
+                             date_from=str(start), date_to=str(end),
+                             rows_upserted=total_rows)
             conn.execute(
                 "INSERT OR REPLACE INTO meta (key, value) VALUES "
                 "('last_ingest_at', datetime('now'))")
