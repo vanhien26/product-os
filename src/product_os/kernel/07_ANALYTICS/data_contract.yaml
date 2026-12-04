@@ -1,0 +1,206 @@
+# DATA CONTRACT - SSOT cho Analytics Data Mart (SQLite)
+# Mọi adapter ingest PHẢI ghi đúng contract này. check_data_contract.py
+# validate DB thật đối chiếu file này; vi phạm = FAIL.
+#
+# Quy tắc chung:
+# - Cột date dạng TEXT ISO 'YYYY-MM-DD' (ngoại lệ: ingest_runs.run_at là datetime).
+# - conversions luôn REAL (attribution có thể trả số lẻ) - KHÔNG int() truncate.
+# - meta.dataset_mode: empty | sample | real - 'sample' cấm kết luận kinh doanh.
+# - Mọi nguồn ingest phải ghi *_dataset_mode='real' + ingest_runs row.
+
+version: 1
+
+meta:
+  required_keys:
+    dataset_mode:
+      values: [empty, sample, real]
+  # last_ingest_at chỉ tồn tại sau ingest đầu tiên -> không bắt buộc
+
+# freshness_days: tuổi tối đa của MAX(date_column) để coi dataset "fresh".
+# Vượt ngưỡng = WARN (stale), không phải FAIL - trừ khi --strict.
+tables:
+  meta:
+    required: true
+    columns:
+      key: TEXT
+      value: TEXT
+
+  dim_features:
+    required: true
+    columns:
+      feature_id: TEXT
+      feature_name: TEXT
+      category: TEXT
+      zone: TEXT
+      status: TEXT
+      created_at: TEXT
+
+  fact_funnel_daily:
+    required: true
+    freshness_days: 14
+    date_column: date
+    columns:
+      date: TEXT
+      feature_id: TEXT
+      step_1_visits: INTEGER
+      step_2_engagements: INTEGER
+      step_3_conversions: REAL
+      step_4_value_events: INTEGER
+      revenue_vnd: REAL
+
+  dim_search_demand:
+    required: false
+    columns:
+      keyword: TEXT
+      feature_id: TEXT
+      monthly_search_volume: INTEGER
+      current_rank: INTEGER
+      target_rank: INTEGER
+      intent: TEXT
+
+  fact_search_daily:
+    required: true
+    freshness_days: 7
+    date_column: date
+    columns:
+      date: TEXT
+      keyword: TEXT
+      clicks: INTEGER
+      impressions: INTEGER
+      ctr: REAL
+      position: REAL
+      page: TEXT
+
+  fact_ai_citations:
+    required: false
+    freshness_days: 60
+    date_column: period_end
+    columns:
+      source: TEXT
+      period_start: TEXT
+      period_end: TEXT
+      report_view: TEXT
+      page: TEXT
+      grounding_query: TEXT
+      citations: INTEGER
+
+  fact_commerce_daily:
+    required: false
+    freshness_days: 7
+    date_column: date
+    columns:
+      date: TEXT
+      feature_id: TEXT
+      orders: INTEGER
+      revenue: REAL
+      currency: TEXT
+      source: TEXT
+      raw_count: INTEGER
+
+  fact_index_daily:
+    required: false
+    freshness_days: 30
+    date_column: date
+    columns:
+      date: TEXT
+      url: TEXT
+      verdict: TEXT
+      coverage_state: TEXT
+      indexing_state: TEXT
+      robots_txt_state: TEXT
+      page_fetch_state: TEXT
+      google_canonical: TEXT
+      last_crawl_time: TEXT
+
+  fact_ads_daily:
+    required: false
+    freshness_days: 14
+    date_column: date
+    columns:
+      date: TEXT
+      source: TEXT
+      account_id: TEXT
+      campaign_id: TEXT
+      campaign_name: TEXT
+      adset_id: TEXT
+      adset_name: TEXT
+      spend: REAL
+      currency: TEXT
+      impressions: INTEGER
+      clicks: INTEGER
+      reach: INTEGER
+      conversions: REAL
+      reported_revenue: REAL
+
+  decision_audit_trail:
+    required: false
+    columns:
+      id: INTEGER
+      logged_at: TEXT
+      domain: TEXT
+      decision_name: TEXT
+      metric_name: TEXT
+      metric_direction: TEXT
+      metric_sql: TEXT
+      baseline_val: REAL
+      target_val: REAL
+      actual_val: REAL
+      review_date: TEXT
+      status: TEXT
+      notes: TEXT
+
+  ingest_runs:
+    required: false
+    columns:
+      id: INTEGER
+      run_at: TEXT
+      source: TEXT
+      adapter: TEXT
+      date_from: TEXT
+      date_to: TEXT
+      rows_upserted: INTEGER
+      status: TEXT
+      note: TEXT
+
+  customer_insights:
+    required: false
+    columns:
+      id: INTEGER
+      created_at: TEXT
+      source: TEXT
+      segment: TEXT
+      feature_key: TEXT
+      pain_point: TEXT
+      evidence_quote: TEXT
+      severity: INTEGER
+
+  action_queue_audit:
+    required: false
+    columns:
+      id: INTEGER
+      logged_at: TEXT
+      item_index: INTEGER
+      item_label: TEXT
+      changes: TEXT
+      actor: TEXT
+
+  memory_nodes:
+    required: false
+    columns:
+      node_id: TEXT
+      node_type: TEXT
+      title: TEXT
+      summary: TEXT
+      status: TEXT
+      valid_from: TEXT
+      valid_to: TEXT
+
+  memory_edges:
+    required: false
+    columns:
+      id: INTEGER
+      src_node: TEXT
+      relation: TEXT
+      dst_node: TEXT
+      weight: REAL
+      created_at: TEXT

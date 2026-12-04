@@ -234,6 +234,19 @@ capabilities:
       - errors
       - warnings
 
+  check_data_contract:
+    purpose: Validate analytics.sqlite đối chiếu DATA CONTRACT - bảng/cột/kiểu, meta.dataset_mode, format date, freshness
+    entrypoint: scripts/check_data_contract.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+    sources:
+      - 07_ANALYTICS/data_contract.yaml
+      - 07_ANALYTICS/data/analytics.sqlite
+    output_contract:
+      - failures
+      - warnings
+
   # --- Operating Loop ---
   loop:
     purpose: Chạy một chu kỳ Loop gồm ingest, audit, knowledge check và dashboard

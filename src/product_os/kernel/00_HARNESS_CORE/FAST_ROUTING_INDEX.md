@@ -58,7 +58,8 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Phát hiện mâu thuẫn tri thức** | `scripts/check_knowledge_conflicts.py` | Quét số liệu/định nghĩa xung đột. |
 | **Kiểm soát từ vựng & dấu gạch** | `scripts/guard_vocabulary.py` | `--staged` trước commit, `--install-hook`. |
 | **Khởi tạo môi trường** | `product-os setup` | Init data mart schema trong `.product-os/07_ANALYTICS/data/`. |
-| **Kiểm tra trạng thái template/instance** | `scripts/check_project_state.py` | Exit 2 = `config.yaml` còn token `{{...}}`, chưa instantiate. |
+| **Kiểm tra trạng thái template/instance** | `scripts/check_project_state.py` | Exit 2 = `config.yaml` còn token `{{...}}`, chưa instantiate. `--json` trả lifecycle state: TEMPLATE/CONFIGURED/SAMPLE/ACTIVE/STALE. |
+| **Validate data mart theo contract** | `scripts/check_data_contract.py` | Đối chiếu analytics.sqlite với `07_ANALYTICS/data_contract.yaml`: bảng/cột/kiểu cột, meta.dataset_mode, format date, freshness (WARN stale, `--strict` = FAIL). Exit 2 = chưa có DB. |
 | **Scan website sau onboarding** | `scripts/scan_web.py` | Technical audit HTML/HTTP công khai: on-page, render-blocking, redirects, security headers, internal link graph, GEO signals. Xuất web_scan.md và JSON trong reports/. |
 | **Tạo review web từ scan và GSC** | `scripts/build_web_review.py` | Nhóm lỗi, nêu độ phủ và nguồn dữ liệu, định hướng technical, content, topic, E-E-A-T, CRO. |
 | **Operating loop 3 pha** | `00_HARNESS_CORE/OPERATING_LOOP.md` | SSOT khung vận hành: Establishment -> Scan & Action -> Loop. Mọi tính năng phải thuộc 1 pha; exit criteria từng pha; gaps cần bịt. |
@@ -73,7 +74,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Nạp AI citation CSV** | `packs/web-analytics/ingest_ai_citations_csv.py` | CSV chuẩn hóa Bing/Clarity -> fact_ai_citations, giữ riêng source và report view. |
 | **Kiểm tra eval route LLM** | `scripts/eval_routes.py` | Đối chiếu golden set 14 task và scorecard; chặn `eval_status=passed` khi chưa có điểm thực tế. |
 | **Kiểm tra agent contracts** | `scripts/check_contracts.py` | 5 nhóm: pending routes, capability coverage, approval rights, contract eval set (16 task), routing index paths. |
-| **Verify toàn bộ kernel (smoke test)** | `./scripts/verify.sh` | 21 checks non-destructive; chạy sau mọi thay đổi scripts/schema. |
+| **Verify toàn bộ kernel (smoke test)** | `./scripts/verify.sh` | 22 checks non-destructive; chạy sau mọi thay đổi scripts/schema. |
 | **CI gate trên push/PR** | `scripts/verify.sh` | Bootstrap, verify, preflight report và test contract trước khi merge. |
 | **Dashboard trực quan (static HTML)** | `scripts/build_dashboard.py` | Sinh `dashboard.html` self-contained: funnel, search, commerce, knowledge, decisions, RICE, event map, pipeline. Chạy lại sau mỗi ingest. |
 | **Preflight trước khi phân tích** | `product-os agent-check` / `scripts/agent_check.py` | Chạy 11 cổng: context, dataset, MCP, CLI, eval routing, freshness, capability, safety, evidence, docs, skills. `analysis_allowed=false` thì dừng, không kết luận số liệu. |

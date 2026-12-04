@@ -195,6 +195,15 @@ else
     bad "check_contracts.py (contract violation)"
 fi
 
+# 22. Data mart đúng DATA CONTRACT (exit 2 = chưa có DB, chấp nhận được)
+$VPY scripts/check_data_contract.py >/dev/null 2>&1
+_dcc=$?
+if [ "$_dcc" -eq 0 ] || [ "$_dcc" -eq 2 ]; then
+    ok "check_data_contract.py"
+else
+    bad "check_data_contract.py (vi phạm data contract)"
+fi
+
 echo "========================================================================"
 echo " KẾT QUẢ: $PASS PASS - $FAIL FAIL"
 echo "========================================================================"

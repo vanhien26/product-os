@@ -9,6 +9,7 @@ Mặc định: chỉ tạo schema (chế độ 'empty').
 """
 
 import argparse
+import re
 import sqlite3
 import random
 import sys
@@ -21,8 +22,69 @@ DB_PATH = WS_ROOT / "07_ANALYTICS" / "data" / "analytics.sqlite"
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
 
+REAL_COLUMNS = {
+    "fact_funnel_daily": ["step_3_conversions"],
+    "fact_ads_daily": ["conversions"],
+}
+
+
+def _table_columns(conn: sqlite3.Connection, table: str) -> dict[str, str]:
+    return {r[1]: (r[2] or "") for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _extract_create(schema_sql: str, table: str) -> str | None:
+    """Lấy block CREATE TABLE của `table` từ schema.sql."""
+    m = re.search(
+        rf"CREATE TABLE IF NOT EXISTS {table}\s*\((.*?)\n\);",
+        schema_sql, re.DOTALL)
+    if not m:
+        return None
+    return m.group(0)
+
+
+def migrate_real_columns(conn: sqlite3.Connection, schema_sql: str) -> list[str]:
+    """Rebuild bảng có cột conversions khai INTEGER -> REAL (SQLite không ALTER COLUMN).
+    Chỉ chạy khi phát hiện affinity cũ; giữ nguyên toàn bộ dữ liệu."""
+    migrated = []
+    for table, cols in REAL_COLUMNS.items():
+        if table not in {r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}:
+            continue
+        types = _table_columns(conn, table)
+        stale = [c for c in cols if c in types and "REAL" not in types[c].upper()]
+        if not stale:
+            continue
+        create_sql = _extract_create(schema_sql, table)
+        if not create_sql:
+            print(f"[!] Không trích được CREATE TABLE cho {table}, bỏ qua migrate.")
+            continue
+        new_name = f"{table}__new"
+        conn.execute(f"DROP TABLE IF EXISTS {new_name}")
+        conn.execute(create_sql.replace(
+            f"CREATE TABLE IF NOT EXISTS {table}",
+            f"CREATE TABLE {new_name}"))
+        old_cols = [c for c in types if c in _table_columns(conn, new_name)]
+        col_list = ", ".join(old_cols)
+        conn.execute(
+            f"INSERT INTO {new_name} ({col_list}) SELECT {col_list} FROM {table}")
+        conn.execute(f"DROP TABLE {table}")
+        # legacy_alter_table: bỏ qua validate/rewrite view đang reference
+        # bảng (views tự resolve lại sau khi rename về tên cũ)
+        conn.execute("PRAGMA legacy_alter_table=ON")
+        try:
+            conn.execute(f"ALTER TABLE {new_name} RENAME TO {table}")
+        finally:
+            conn.execute("PRAGMA legacy_alter_table=OFF")
+        migrated.append(table)
+    return migrated
+
+
 def init_schema(conn: sqlite3.Connection) -> None:
-    conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
+    conn.executescript(schema_sql)
+    migrated = migrate_real_columns(conn, schema_sql)
+    if migrated:
+        print(f"[i] Đã migrate cột REAL: {', '.join(migrated)}")
     with conn:
         conn.execute(
             "INSERT OR IGNORE INTO meta (key, value) VALUES ('dataset_mode', 'empty')")
