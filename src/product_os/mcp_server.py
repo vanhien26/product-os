@@ -117,6 +117,8 @@ def product_os_status() -> dict:
     conn.close()
     cfg = _cfg()
     proj = cfg.get("project") or {}
+    if not isinstance(proj, dict):
+        proj = {"name": str(proj)}
     return {
         "workspace": str(ws),
         "project": proj.get("name"),
@@ -408,7 +410,10 @@ def log_decision(decision_name: str, metric_name: str, baseline_val: float,
     ws = _ws()
     db = ws / "07_ANALYTICS" / "data" / "analytics.sqlite"
     cfg = _cfg()
-    domain = domain or (cfg.get("project") or {}).get("domain", "")
+    _proj = cfg.get("project") or {}
+    if not isinstance(_proj, dict):
+        _proj = {"name": str(_proj)}
+    domain = domain or _proj.get("domain", "")
     logged_at = datetime.now().strftime("%Y-%m-%d")
     conn = sqlite3.connect(db)
     conn.execute("""CREATE TABLE IF NOT EXISTS decision_audit_trail (

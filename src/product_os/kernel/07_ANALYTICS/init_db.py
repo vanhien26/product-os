@@ -138,6 +138,75 @@ def seed_sample(conn: sqlite3.Connection) -> None:
         ("trợ lý ai thông minh", "feat_ai_assistant", 4500, 6, 2, "informational"),
     ]
     cursor.executemany("INSERT INTO dim_search_demand VALUES (?, ?, ?, ?, ?, ?)", keywords)
+
+    # ---- Demo SEO data: GSC daily + backlink/keyword/SERP snapshots ----
+    # Khớp theme với 3 feature mẫu để mọi tab (Overview, Opportunities,
+    # SEO Impact, Lifecycle) đều có gì hiển thị ở chế độ sample.
+    seo_keywords = [
+        # (keyword, base_clicks, base_imps, base_pos, page)
+        ("công cụ tính toán chi phí", 95, 3200, 4.2, "/cong-cu/tinh-chi-phi"),
+        ("tính chi phí online", 60, 2100, 6.8, "/cong-cu/tinh-chi-phi"),
+        ("đăng ký tài khoản nhanh", 140, 4800, 2.1, "/dang-ky"),
+        ("cách đăng ký tài khoản", 45, 1900, 8.5, "/huong-dan/dang-ky"),
+        ("trợ lý ai thông minh", 22, 900, 11.3, "/tinh-nang/tro-ly-ai"),
+        ("so sánh công cụ tính toán", 18, 640, 14.7, "/blog/so-sanh-cong-cu"),
+        ("hướng dẫn sử dụng sản phẩm", 30, 1500, 9.4, "/huong-dan"),
+        ("tính năng mới nhất", 12, 380, 18.2, "/tin-tuc"),
+    ]
+    gsc_rows = []
+    for i in range(28, 0, -1):
+        day_str = (today - timedelta(days=i)).isoformat()
+        trend = 1.0 + (28 - i) * 0.015  # tăng nhẹ theo thời gian
+        for kw, bc, bi, bp, page in seo_keywords:
+            clicks = max(0, int(bc * trend * random.uniform(0.75, 1.25)))
+            imps = max(1, int(bi * trend * random.uniform(0.8, 1.2)))
+            pos = round(max(1.0, bp + random.uniform(-1.5, 1.5)), 1)
+            gsc_rows.append((day_str, kw, clicks, imps, round(100.0 * clicks / imps, 2), pos, page))
+    cursor.executemany(
+        "INSERT OR REPLACE INTO fact_search_daily VALUES (?, ?, ?, ?, ?, ?, ?)", gsc_rows)
+
+    # Backlink snapshots: 2 mốc (cách đây 7 ngày và hôm nay) để demo so sánh new/lost
+    bl_targets = ["/cong-cu/tinh-chi-phi", "/dang-ky", "/huong-dan", "/tinh-nang/tro-ly-ai", "/"]
+    bl_sources = [
+        ("blog-review-abc.com", "dofollow"), ("technews.vn", "dofollow"),
+        ("medium.com", "nofollow"), ("forum.example.org", "ugc"),
+        ("directory-tools.io", "dofollow"), ("news-site.net", "dofollow"),
+    ]
+    old_date = (today - timedelta(days=7)).isoformat()
+    new_date = today.isoformat()
+    for snap_date, offset in ((old_date, 0), (new_date, 2)):
+        for j, (src_dom, ltype) in enumerate(bl_sources):
+            for k, tgt in enumerate(bl_targets):
+                if (j + k + offset) % 3 != 0:
+                    continue
+                cursor.execute(
+                    "INSERT OR REPLACE INTO fact_backlink_snapshot VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (snap_date, f"https://{src_dom}/post-{j}-{k}", f"https://example.com{tgt}",
+                     src_dom, "example.com", f"anchor keyword {k}", ltype, "", "csv"))
+
+    # Keyword demand snapshot (nguồn ngoài GSC)
+    kwd_rows = [
+        ("công cụ tính toán chi phí", 12100, 32, 1.2, 4),
+        ("đăng ký tài khoản nhanh", 8900, 45, 2.8, 2),
+        ("tính chi phí online", 6600, 28, 0.9, 7),
+        ("trợ lý ai thông minh", 5400, 61, 3.5, 12),
+        ("so sánh công cụ tính toán", 2900, 24, 1.1, 15),
+        ("hướng dẫn sử dụng sản phẩm", 4400, 18, 0.6, 9),
+    ]
+    cursor.executemany(
+        "INSERT OR REPLACE INTO fact_keyword_snapshot VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [(new_date, kw, vol, kd, cpc, pos, "csv") for kw, vol, kd, cpc, pos in kwd_rows])
+
+    # SERP snapshot: đối thủ đang chiếm các keyword mục tiêu
+    serp_domains = ["competitor-a.com", "competitor-b.com", "big-guide.net", "example.com"]
+    serp_rows = []
+    for kw, *_ in kwd_rows:
+        for pos, dom in enumerate(serp_domains, start=1):
+            serp_rows.append((new_date, kw, pos, dom,
+                              f"https://{dom}/{kw.replace(' ', '-')}", f"{kw} - hướng dẫn"))
+    cursor.executemany(
+        "INSERT OR REPLACE INTO fact_serp_snapshot VALUES (?, ?, ?, ?, ?, ?)", serp_rows)
+
     conn.commit()
 
 

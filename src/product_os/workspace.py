@@ -117,6 +117,8 @@ def collect_session_context(ws: Path) -> dict:
     except Exception:
         cfg = {}
     proj = cfg.get("project") or {}
+    if not isinstance(proj, dict):
+        proj = {"name": str(proj)}
     is_template = "{{" in cfg_raw
 
     db_path = ws / "07_ANALYTICS" / "data" / "analytics.sqlite"

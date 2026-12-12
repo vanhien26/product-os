@@ -310,7 +310,10 @@ def main():
     url = args.url
     if not url and yaml:
         config = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8")) or {}
-        url = (config.get("project") or {}).get("website_url")
+        _proj = config.get("project") or {}
+        if not isinstance(_proj, dict):
+            _proj = {"name": str(_proj)}
+        url = _proj.get("website_url")
     if not url or "{{" in url:
         parser.error("Chưa có project.website_url; truyền --url hoặc hoàn tất intake")
     try:

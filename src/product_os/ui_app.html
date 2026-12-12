@@ -111,6 +111,16 @@
     <!-- ============ FEATURES (trung tâm điều hướng) ============ -->
     <section id="tab-features" class="panel active">
       <div class="card">
+        <h2>Bắt đầu trong 5 phút</h2>
+        <ol style="margin:8px 0 12px;padding-left:20px;font-size:13px;line-height:1.9">
+          <li><b>Xem demo ngay:</b> bấm "Nạp dữ liệu mẫu" - hệ thống seed dữ liệu giả lập (dataset_mode=sample, luôn gắn nhãn SAMPLE) để mọi tab có gì hiển thị. Chỉ chạy khi Data Mart trống.</li>
+          <li><b>Nạp dữ liệu thật:</b> dùng form CSV bên dưới (GA4/GSC/backlinks/keywords/SERP) hoặc tab Data Connections để kết nối API.</li>
+          <li><b>Khám phá:</b> dùng catalog tính năng bên dưới - mỗi dòng ghi rõ làm được gì, cần data nào, mở ở tab nào.</li>
+        </ol>
+        <button onclick="demoSeed()">Nạp dữ liệu mẫu (demo)</button>
+        <div id="demoSeedMsg" class="msg"></div>
+      </div>
+      <div class="card">
         <h2>Tính năng hệ thống</h2>
         <p style="font-size:13px;color:var(--muted)">Mọi khả năng của Product OS gom về đây. Mỗi tính năng ghi rõ: làm được gì, cần dữ liệu nào, mở ở đâu.</p>
         <div id="featGroups"></div>
@@ -208,7 +218,7 @@
       <div class="card">
         <h2>Keyword Explorer & Intent Clustering</h2>
         <p style="font-size:13px;color:var(--muted)">Dán danh sách từ khóa (mỗi dòng 1 từ khóa, hoặc định dạng <code>keyword,volume</code>):</p>
-        <textarea id="kwInput" rows="6" style="width:100%;margin:8px 0;padding:8px" placeholder="gửi tiết kiệm online,12100&#10;lãi suất ngân hàng hôm nay,6600&#10;mở thẻ tín dụng online,5400"></textarea>
+        <textarea id="kwInput" rows="6" style="width:100%;margin:8px 0;padding:8px" placeholder="cách chọn sản phẩm A,12100&#10;so sánh sản phẩm A vs B,6600&#10;đăng ký dùng thử online,5400"></textarea>
         <button onclick="runClustering()">Phân cụm & Chấm điểm</button>
         <div id="kwResult" style="margin-top:16px"></div>
       </div>
@@ -416,7 +426,7 @@
       loadTab(id);
     }
     function loadTab(id) {
-      ({overview: loadOverview, opportunities: loadOpportunities, lifecycle: loadLifecycle,
+      ({features: renderFeatures, overview: loadOverview, opportunities: loadOpportunities, lifecycle: loadLifecycle,
         clustering: () => {}, seo: loadSeoImpact, connections: loadConnections, actions: loadActions,
         prd: loadPrd, experiments: loadExperiments, decisions: loadDecisions,
         health: loadHealth, memory: loadMemory})[id]?.();
@@ -895,13 +905,80 @@
         : '';
     }
 
+    // ---------- FEATURES CATALOG ----------
+    const FEATURE_GROUPS = [
+      {group: 'Tổng quan & chẩn đoán', items: [
+        {name: 'Overview', desc: 'Funnel theo feature, top keywords GSC, index coverage, outcome của decision gần nhất.', need: 'GA4 + GSC data', tab: 'overview'},
+        {name: 'Opportunities', desc: 'Striking distance (hạng 4-20), cannibalization, content decay - cơ hội SEO nhanh nhất.', need: 'GSC data', tab: 'opportunities'},
+        {name: 'Data Health', desc: 'Trạng thái dataset (sample/real), ingest runs, credentials - biết data có đáng tin không.', need: '-', tab: 'health'},
+        {name: 'Memory', desc: 'Tra cứu quyết định, insight và context đã ghi của dự án.', need: '-', tab: 'memory'},
+      ]},
+      {group: 'SEO & Content', items: [
+        {name: 'SEO Impact', desc: 'Keyword nào tạo revenue, backlink mới/mất, đối thủ chiếm SERP nào - kèm glossary dịch chỉ số sang business.', need: 'GSC + GA4 + CSV SEO', tab: 'seo'},
+        {name: 'Keyword Clustering', desc: 'Dán danh sách từ khóa -> phân cụm theo intent, chấm Opportunity Score, gợi ý URL structure.', need: 'Không cần data - dán CSV/text', tab: 'clustering'},
+        {name: 'Content Lifecycle', desc: 'Quyết định Scale/Refresh/Merge/Prune cho từng URL dựa trên clicks, impressions, tuổi nội dung.', need: 'GSC data', tab: 'lifecycle'},
+      ]},
+      {group: 'Dữ liệu & kết nối', items: [
+        {name: 'Data Connections', desc: 'Kết nối GA4/GSC bằng service account hoặc paste API key, sync định kỳ.', need: 'Google credentials', tab: 'connections'},
+        {name: 'Nạp CSV nhanh', desc: 'Form bên dưới: GA4 funnel, GSC Performance, backlinks, keyword demand, SERP - không cần API key.', need: 'File export CSV', tab: 'features'},
+      ]},
+      {group: 'Ra quyết định & thực thi', items: [
+        {name: 'Action Queue', desc: 'Hàng đợi hành động được đề xuất từ insights - duyệt/từ chối kèm lý do.', need: '-', tab: 'actions'},
+        {name: 'Decisions', desc: 'Ghi quyết định kèm baseline/target, đóng lại với actual để đo outcome thật.', need: '-', tab: 'decisions'},
+        {name: 'PRD Brief', desc: 'Sinh product brief từ insight đã chọn - input cho bước spec tiếp theo.', need: 'Insights', tab: 'prd'},
+        {name: 'Experiments', desc: 'Theo dõi experiment: hypothesis, variant, status, kết quả.', need: '-', tab: 'experiments'},
+      ]},
+    ];
+
+    function renderFeatures() {
+      const el = document.getElementById('featGroups');
+      if (!el || el.dataset.done) return;
+      el.dataset.done = '1';
+      el.innerHTML = FEATURE_GROUPS.map(g =>
+        `<h3 style="margin:14px 0 6px">${esc(g.group)}</h3>` +
+        '<table><thead><tr><th>Tính năng</th><th>Làm được gì</th><th>Cần dữ liệu</th><th></th></tr></thead><tbody>' +
+        g.items.map(it =>
+          `<tr><td><b>${esc(it.name)}</b></td><td>${esc(it.desc)}</td><td style="font-size:12px;color:var(--muted)">${esc(it.need)}</td>` +
+          `<td>${it.tab ? `<button class="ghost" onclick="switchTab('${it.tab}')">Mở</button>` : ''}</td></tr>`
+        ).join('') + '</tbody></table>'
+      ).join('');
+    }
+
+    async function demoSeed() {
+      const msg = document.getElementById('demoSeedMsg');
+      msg.className = 'msg'; msg.textContent = 'Đang nạp dữ liệu mẫu...';
+      try {
+        const d = await api('/api/demo-seed', {method: 'POST', body: '{}'});
+        msg.className = 'msg';
+        msg.textContent = d.ok ? 'Đã nạp dữ liệu mẫu (dataset_mode=sample - chỉ để demo, cấm kết luận KD). Mở tab Overview / SEO Impact để xem.' : ('Lỗi: ' + (d.error || d.output || ''));
+      } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
+    }
+
+    async function ingestCsv() {
+      const msg = document.getElementById('csvIngestMsg');
+      msg.className = 'msg'; msg.textContent = 'Đang nạp...';
+      try {
+        const d = await api('/api/ingest/csv', {
+          method: 'POST',
+          body: JSON.stringify({
+            type: document.getElementById('csvIngestType').value,
+            source: document.getElementById('csvIngestSource').value,
+            date: document.getElementById('csvIngestDate').value,
+            csv: document.getElementById('csvIngestText').value
+          })
+        });
+        msg.className = 'msg' + (d.ok ? '' : ' err');
+        msg.textContent = (d.ok ? 'Thành công: ' : 'Lỗi: ') + (d.file ? d.file + ' - ' : '') + (d.output || d.error || '');
+      } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
+    }
+
     // ---------- boot ----------
     const d0 = new Date(); d0.setDate(d0.getDate() + 14);
     document.getElementById('decDate').value = d0.toISOString().slice(0, 10);
     if (TOKEN === '__PRODUCT_OS_TOKEN__' || !TOKEN) {
       document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif">Unauthorized - mở UI bằng URL có ?token= in trong terminal.</div>';
     } else {
-      loadTab('overview');
+      switchTab('features');
     }
   </script>
   </div>

@@ -22,6 +22,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import traceback
 import webbrowser
 from collections import defaultdict, deque
 from datetime import datetime, timezone
@@ -63,8 +64,12 @@ def _db_path(ws: Path) -> Path:
 def _connect_rw(ws: Path) -> sqlite3.Connection:
     db = _db_path(ws)
     db.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db)
+    conn = sqlite3.connect(db, timeout=10)
     conn.row_factory = sqlite3.Row
+    # Scale: WAL cho phép reader song song với 1 writer; busy_timeout tránh
+    # 'database is locked' khi 2 request POST ghi cùng lúc (ThreadingHTTPServer).
+    conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute("PRAGMA journal_mode=WAL")
     return conn
 
 
@@ -649,6 +654,7 @@ def _save_and_sync_connection(ws: Path, body: dict[str, Any]) -> tuple[int, dict
         secret_dir.mkdir(parents=True, exist_ok=True)
         cred_file = secret_dir / "google_service_account.json"
         cred_file.write_text(cred_json, encoding="utf-8")
+        cred_file.chmod(0o600)
         updates["GA4_CREDENTIALS_PATH"] = str(cred_file)
         updates["GSC_CREDENTIALS_PATH"] = str(cred_file)
 
@@ -704,9 +710,9 @@ def _run_keyword_cluster(ws: Path, body: dict[str, Any]) -> tuple[int, dict[str,
         if not kw:
             continue
         vol = int(ki.clean_val(parts[1])) if len(parts) > 1 and parts[1].isdigit() else 100
-        intent = classifier.classify(kw)
-        opp = ki.calculate_opportunity_score(vol, 0.3, intent, 0.0)
-        quad = ki.classify_quadrant(vol, 0.3, intent, opp)
+        intent = classifier.classify(kw)["intent"]
+        opp = ki.calculate_opportunity_score(vol, 0.3, "Low", intent)
+        quad = ki.classify_quadrant(vol, "Low", intent)
         clusters[intent].append({"keyword": kw, "volume": vol, "intent": intent, "opp_score": round(opp, 2), "quadrant": quad})
 
     result = [
@@ -786,6 +792,51 @@ def _ingest_csv(ws: Path, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     }
 
 
+def _demo_seed(ws: Path) -> tuple[int, dict[str, Any]]:
+    """Nạp dữ liệu mẫu (dataset_mode=sample) - CHỈ khi Data Mart đang trống.
+
+    An toàn: từ chối khi đã có dữ liệu (sample hoặc real) để không ghi đè
+    hoặc lật nhãn dataset_mode của dữ liệu thật.
+    """
+    conn = _connect_rw(ws)
+    try:
+        mode_row = conn.execute(
+            "SELECT value FROM meta WHERE key='dataset_mode'").fetchone()
+        mode = mode_row["value"] if mode_row else "empty"
+        if mode != "empty":
+            return 409, {"error": f"Data Mart đang ở chế độ '{mode}' - demo seed chỉ chạy khi trống. "
+                                  "Dùng tab Data Connections hoặc form CSV để nạp dữ liệu thật."}
+        n = conn.execute("SELECT COUNT(*) c FROM dim_features").fetchone()["c"]
+        if n:
+            return 409, {"error": "dim_features đã có dữ liệu - không seed demo."}
+    except sqlite3.OperationalError:
+        pass  # DB chưa init schema -> seed sẽ tạo
+    finally:
+        conn.close()
+
+    # init_db.py --sample: idempotent, set dataset_mode='sample' (cấm kết luận KD)
+    script = ws / "07_ANALYTICS" / "init_db.py"
+    if not script.is_file():
+        script = Path(__file__).resolve().parent / "kernel" / "07_ANALYTICS" / "init_db.py"
+    if not script.is_file():
+        return 500, {"error": "Thiếu init_db.py"}
+
+    env = dict(os.environ)
+    env["PRODUCT_OS_WORKSPACE"] = str(ws)
+    env["PRODUCT_OS_ROOT"] = str(ws)
+    try:
+        proc = subprocess.run([sys.executable, str(script), "--sample"],
+                              cwd=ws, env=env, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return 504, {"error": "Seed quá 120s."}
+    out = (proc.stdout or "") + (("\n" + proc.stderr) if proc.stderr else "")
+    return (200 if proc.returncode == 0 else 500), {
+        "ok": proc.returncode == 0,
+        "output": out.strip()[-3000:],
+        "dataset_mode": "sample",
+    }
+
+
 def make_handler(ws: Path, token: str):
     """Tạo RequestHandler gắn workspace `ws` + token auth."""
 
@@ -813,7 +864,8 @@ def make_handler(ws: Path, token: str):
                        "application/json; charset=utf-8")
 
         def _authorized(self) -> bool:
-            return self.headers.get("X-ProductOS-Token", "") == token
+            return secrets.compare_digest(
+                self.headers.get("X-ProductOS-Token", ""), token)
 
         def _client_key(self) -> str:
             return self.client_address[0] if self.client_address else "?"
@@ -830,6 +882,20 @@ def make_handler(ws: Path, token: str):
         # -- GET ---------------------------------------------------------
 
         def do_GET(self) -> None:
+            # Error boundary: exception trong handler -> 500 JSON thay vì
+            # drop connection (tránh UI trắng/treo không rõ nguyên nhân).
+            try:
+                self._do_GET()
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # client ngắt kết nối - không phải lỗi server
+            except Exception:
+                traceback.print_exc()
+                try:
+                    self._send_json(500, {"error": "Lỗi hệ thống - xem log server."})
+                except Exception:
+                    pass
+
+        def _do_GET(self) -> None:
             if _rate_limited(self._client_key(), "GET"):
                 self._send_json(429, {"error": "Rate limit exceeded"})
                 return
@@ -839,7 +905,7 @@ def make_handler(ws: Path, token: str):
             if parsed.path == "/":
                 # Token bắt buộc ngay cả với trang HTML để tránh lộ token trong page source
                 # cho ai reach được port (trên LAN khi --allow-remote).
-                if (qs.get("token") or [""])[0] != token:
+                if not secrets.compare_digest((qs.get("token") or [""])[0], token):
                     self._send(401, b"Unauthorized - mo bang URL co ?token=", "text/plain; charset=utf-8")
                     return
                 if not UI_HTML_PATH.is_file():
@@ -917,6 +983,18 @@ def make_handler(ws: Path, token: str):
         # -- POST --------------------------------------------------------
 
         def do_POST(self) -> None:
+            try:
+                self._do_POST()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception:
+                traceback.print_exc()
+                try:
+                    self._send_json(500, {"error": "Lỗi hệ thống - xem log server."})
+                except Exception:
+                    pass
+
+        def _do_POST(self) -> None:
             if _rate_limited(self._client_key(), "POST"):
                 self._send_json(429, {"error": "Rate limit exceeded"})
                 return
@@ -994,6 +1072,11 @@ def make_handler(ws: Path, token: str):
 
             if parsed.path == "/api/keyword-cluster":
                 code, res = _run_keyword_cluster(ws, body)
+                self._send_json(code, res)
+                return
+
+            if parsed.path == "/api/demo-seed":
+                code, res = _demo_seed(ws)
                 self._send_json(code, res)
                 return
 

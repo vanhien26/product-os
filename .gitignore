@@ -58,3 +58,9 @@ graphify-out/
 
 # Instance workspace tạo bởi `product-os init` trong repo này
 .product-os/
+
+# Service account credentials do UI connections sync ghi vào workspace
+**/.secrets/
+
+# CSV upload qua UI ingest (chứa dữ liệu người dùng, không commit)
+**/reports/imports/
