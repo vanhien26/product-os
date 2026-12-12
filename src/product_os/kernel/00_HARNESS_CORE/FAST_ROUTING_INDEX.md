@@ -43,6 +43,11 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Nạp Google Ads (API)** | `packs/google-ads/ingest_google_ads_api.py` | GAQL `FROM ad_group` qua REST searchStream + ADC -> `fact_ads_daily`. Env: GOOGLE_ADS_CUSTOMER_ID, GOOGLE_ADS_LOGIN_CUSTOMER_ID. CLI: `product-os ingest google-ads --days 30`. |
 | **Nạp Google Ads (CSV)** | `packs/google-ads/ingest_google_ads_csv.py` | CSV export Google Ads UI -> `fact_ads_daily`. CLI: `product-os ingest google-ads-csv <file.csv>`. |
 | **Nạp doanh thu Backend (CSV)** | `packs/backend-mcp/ingest_commerce_csv.py` | CSV đơn hàng -> `fact_commerce_daily` để đối soát GA4 và Meta Ads. |
+| **SEO bên ngoài (backlink/keyword/SERP)** | `packs/seo-intelligence/README.md` | Pack CSV adapters -> `fact_backlink_snapshot`, `fact_keyword_snapshot`, `fact_serp_snapshot` + views `v_backlink_profile`, `v_keyword_business_impact`. |
+| **Nạp backlink CSV** | `packs/seo-intelligence/ingest_backlinks_csv.py` | Export Ahrefs/Semrush -> snapshot theo ngày, so sánh new/lost links. CLI: `product-os ingest backlinks-csv <file.csv>`. |
+| **Nạp keyword demand CSV** | `packs/seo-intelligence/ingest_keywords_csv.py` | Volume/difficulty/CPC từ nguồn ngoài -> `fact_keyword_snapshot`. |
+| **Nạp SERP competitor CSV** | `packs/seo-intelligence/ingest_serp_csv.py` | Top N kết quả theo keyword -> `fact_serp_snapshot`, phát hiện content gap. |
+| **Dịch metric SEO -> business impact** | `.agents/skills/seo-impact-review/SKILL.md` | Quy trình review keyword/backlink gắn revenue ước lượng + glossary bắt buộc. |
 
 ## Định tuyến dữ liệu & công cụ (Data & Tool Routing)
 
@@ -70,6 +75,8 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Index coverage per URL** | `packs/web-analytics/ingest_gsc_inspect.py` | GSC URL Inspection API -> `fact_index_daily` (verdict, coverage_state, google_canonical). Quota ~2000/ngày - chỉ top pages. CLI: `product-os ingest gsc-inspect`. |
 | **Audit kỹ thuật URL/HTML/CSS/JS** | `.agents/skills/seo-technical-audit/` | Quy trình scan -> đọc findings -> check sâu CSS/JS thủ công -> đối chiếu GSC/GA4. |
 | **Review content/E-E-A-T/topical** | `.agents/skills/seo-content-review/` | Map query->intent->trang, chấm E-E-A-T, topical map, brief sửa từng trang. |
+| **Keyword Clustering & Content Plan** | `.agents/skills/keyword-clustering-strategy/` | Gom nhóm từ khóa theo intent, thiết kế Topic Cluster, chấm Opportunity Score và lập Content Plan. |
+| **Content Lifecycle Refresh** | `.agents/skills/content-lifecycle-refresh/` | Rà soát bài cũ theo dữ liệu GSC và phân loại hành động Scale - Refresh - Merge - Prune. |
 | **Review CRO/web tactics** | `.agents/skills/seo-cro-review/` | Funnel CVR, tracking audit, thử nghiệm chuyển đổi có guardrail + decision log. |
 | **Nạp AI citation CSV** | `packs/web-analytics/ingest_ai_citations_csv.py` | CSV chuẩn hóa Bing/Clarity -> fact_ai_citations, giữ riêng source và report view. |
 | **Kiểm tra eval route LLM** | `scripts/eval_routes.py` | Đối chiếu golden set 14 task và scorecard; chặn `eval_status=passed` khi chưa có điểm thực tế. |

@@ -257,3 +257,99 @@ CREATE TABLE IF NOT EXISTS action_queue_audit (
     changes TEXT NOT NULL,          -- JSON array [{field, old, new}]
     actor TEXT DEFAULT 'ui'
 );
+
+-- 11. Backlink snapshot (pack seo-intelligence). Mỗi lần ingest = 1 snapshot_date;
+-- so sánh 2 snapshot gần nhất để suy ra new/lost links. Nguồn: CSV export từ
+-- Ahrefs/Semrush/Moz hoặc DataForSEO Backlinks API (adapter tương lai).
+CREATE TABLE IF NOT EXISTS fact_backlink_snapshot (
+    snapshot_date TEXT NOT NULL,        -- YYYY-MM-DD ngày chạy ingest
+    source_url TEXT NOT NULL,           -- URL trang chứa link trỏ đi
+    target_url TEXT NOT NULL,           -- URL được trỏ tới (thường là site mình)
+    source_domain TEXT NOT NULL DEFAULT '',
+    target_domain TEXT NOT NULL DEFAULT '',
+    anchor_text TEXT DEFAULT '',
+    link_type TEXT DEFAULT '',          -- dofollow | nofollow | ugc | sponsored
+    rel_attr TEXT DEFAULT '',           -- giá trị thuộc tính rel thô
+    source TEXT NOT NULL DEFAULT 'csv', -- csv | ahrefs | semrush | dataforseo
+    PRIMARY KEY (snapshot_date, source_url, target_url)
+);
+
+-- 12. Keyword demand snapshot từ nguồn ngoài GSC (volume, độ khó, giá thầu).
+-- Bổ sung cho dim_search_demand (danh mục keyword chiến lược): bảng này là
+-- số liệu thị trường quan sát được theo thời gian.
+CREATE TABLE IF NOT EXISTS fact_keyword_snapshot (
+    snapshot_date TEXT NOT NULL,
+    keyword TEXT NOT NULL,
+    monthly_volume INTEGER DEFAULT 0,
+    keyword_difficulty REAL DEFAULT 0,  -- 0-100 tuỳ nguồn, KHÔNG so sánh chéo provider
+    cpc REAL DEFAULT 0,
+    our_position REAL DEFAULT 0,        -- vị trí quan sát được (0 = không thấy top N)
+    source TEXT NOT NULL DEFAULT 'csv',
+    PRIMARY KEY (snapshot_date, keyword, source)
+);
+
+-- 13. SERP snapshot: ai đang rank cho keyword mục tiêu (competitor intelligence).
+CREATE TABLE IF NOT EXISTS fact_serp_snapshot (
+    snapshot_date TEXT NOT NULL,
+    keyword TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    domain TEXT NOT NULL,
+    url TEXT DEFAULT '',
+    title TEXT DEFAULT '',
+    PRIMARY KEY (snapshot_date, keyword, position, domain)
+);
+
+-- 14. View backlink profile: tổng hợp snapshot MỚI NHẤT theo target_domain.
+-- New/lost links không nằm trong view - tính động trong seo_impact.py bằng
+-- cách so 2 snapshot_date gần nhất.
+CREATE VIEW IF NOT EXISTS v_backlink_profile AS
+SELECT target_domain,
+       COUNT(DISTINCT source_domain) AS referring_domains,
+       COUNT(*) AS total_links,
+       ROUND(100.0 * SUM(CASE WHEN lower(link_type) = 'dofollow' THEN 1 ELSE 0 END)
+             / NULLIF(COUNT(*), 0), 1) AS dofollow_pct,
+       MAX(snapshot_date) AS snapshot_date
+FROM fact_backlink_snapshot
+WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM fact_backlink_snapshot)
+GROUP BY target_domain;
+
+-- 15. View keyword -> business impact (ƯỚC LƯỢNG, attribution tỷ lệ).
+-- est_revenue_vnd = clicks_keyword / total_clicks_28d * total_revenue_28d.
+-- Đây là phân bổ tỷ lệ tuyến tính, KHÔNG phải attribution thật - dùng để xếp
+-- hạng ưu tiên tương đối, không dùng kết luận doanh thu tuyệt đối.
+-- opportunity_bucket: top3 | striking_distance (hạng 4-20, impressions >= 100) | other.
+CREATE VIEW IF NOT EXISTS v_keyword_business_impact AS
+WITH bounds AS (
+    SELECT MAX(date) AS d FROM fact_search_daily
+),
+agg AS (
+    SELECT keyword,
+           SUM(clicks) clicks,
+           SUM(impressions) imps,
+           ROUND(SUM(position * impressions) / NULLIF(SUM(impressions), 0), 2) avg_pos,
+           MAX(page) landing_page
+    FROM fact_search_daily, bounds
+    WHERE date >= date(bounds.d, '-28 days')
+    GROUP BY keyword
+),
+tot AS (
+    SELECT SUM(clicks) total_clicks FROM fact_search_daily, bounds
+    WHERE date >= date(bounds.d, '-28 days')
+),
+rev AS (
+    SELECT SUM(revenue_vnd) total_revenue FROM fact_funnel_daily
+    WHERE date >= date((SELECT MAX(date) FROM fact_funnel_daily), '-28 days')
+)
+SELECT a.keyword,
+       a.clicks,
+       a.imps,
+       a.avg_pos,
+       a.landing_page,
+       ROUND(100.0 * a.clicks / NULLIF(t.total_clicks, 0), 2) AS traffic_share_pct,
+       ROUND(a.clicks * 1.0 / NULLIF(t.total_clicks, 0) * r.total_revenue, 0) AS est_revenue_vnd,
+       CASE
+           WHEN a.avg_pos <= 3 THEN 'top3'
+           WHEN a.avg_pos BETWEEN 4 AND 20 AND a.imps >= 100 THEN 'striking_distance'
+           ELSE 'other'
+       END AS opportunity_bucket
+FROM agg a CROSS JOIN tot t CROSS JOIN rev r;

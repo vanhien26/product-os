@@ -12,10 +12,24 @@
     }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg); color: var(--text); line-height: 1.5; }
+      background: var(--bg); color: var(--text); line-height: 1.5; display: flex; min-height: 100vh; }
+    .sidebar { width: 230px; background: var(--card); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; flex-shrink: 0; position: sticky; top: 0; height: 100vh; }
+    .sidebar-brand { padding: 18px 20px; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+    .sidebar-brand span { color: var(--accent); }
+    nav { display: flex; flex-direction: column; gap: 4px; padding: 12px; overflow-y: auto; flex: 1; }
+    nav button { background: transparent; color: var(--muted); border: 1px solid transparent; text-align: left;
+      padding: 9px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; white-space: nowrap; transition: .15s; }
+    nav button:hover { background: rgba(255,255,255,.04); color: var(--text); }
+    nav button.active { background: rgba(59,130,246,.14); color: #93c5fd; border-color: rgba(59,130,246,.3); }
+    .app-body { flex: 1; display: flex; flex-direction: column; min-width: 0; }
     header { display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 24px; border-bottom: 1px solid var(--border); background: var(--card); }
-    header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+      padding: 12px 24px; border-bottom: 1px solid var(--border); background: var(--card); }
+    header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .row button { padding: 7px 12px; border-radius: 6px; border: 1px solid var(--border); background: #1c252e; color: var(--text); cursor: pointer; font-size: 12px; font-weight: 500; }
+    .row button:hover { border-color: var(--accent); color: #fff; }
+    .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #1c252e; border: 1px solid var(--border); }
     .meta-badges { display: flex; gap: 8px; align-items: center; font-size: 12px; flex-wrap: wrap; }
     .badge { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
       background: #1c252e; color: var(--muted); }
@@ -31,7 +45,7 @@
     nav button { background: transparent; color: var(--muted); border: 1px solid transparent;
       padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; white-space: nowrap; }
     nav button.active { background: var(--card); color: var(--text); border-color: var(--border); }
-    main { max-width: 1200px; margin: 0 auto; padding: 20px 24px; }
+    main { width: 100%; max-width: 1360px; margin: 0 auto; padding: 20px 24px; }
     .panel { display: none; }
     .panel.active { display: block; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
@@ -66,6 +80,25 @@
   </style>
 </head>
 <body>
+  <aside class="sidebar">
+    <div class="sidebar-brand">Product<span>OS</span> Growth</div>
+    <nav>
+      <button class="active" data-tab="features" onclick="switchTab('features', this)">Tính năng</button>
+      <button data-tab="overview" onclick="switchTab('overview', this)">Overview</button>
+      <button data-tab="opportunities" onclick="switchTab('opportunities', this)">Opportunities</button>
+      <button data-tab="lifecycle" onclick="switchTab('lifecycle', this)">Content Lifecycle</button>
+      <button data-tab="clustering" onclick="switchTab('clustering', this)">Keyword Clustering</button>
+      <button data-tab="seo" onclick="switchTab('seo', this)">SEO Impact</button>
+      <button data-tab="connections" onclick="switchTab('connections', this)">Data Connections</button>
+      <button data-tab="actions" onclick="switchTab('actions', this)">Action Queue</button>
+      <button data-tab="prd" onclick="switchTab('prd', this)">PRD</button>
+      <button data-tab="experiments" onclick="switchTab('experiments', this)">Experiments</button>
+      <button data-tab="decisions" onclick="switchTab('decisions', this)">Decisions</button>
+      <button data-tab="health" onclick="switchTab('health', this)">Data Health</button>
+      <button data-tab="memory" onclick="switchTab('memory', this)">Memory</button>
+    </nav>
+  </aside>
+  <div class="app-body">
   <header>
     <h1 id="projTitle">Product OS</h1>
     <div class="meta-badges">
@@ -74,18 +107,36 @@
     </div>
   </header>
 
-  <nav>
-    <button class="active" data-tab="overview" onclick="switchTab('overview', this)">Overview</button>
-    <button data-tab="opportunities" onclick="switchTab('opportunities', this)">Opportunities</button>
-    <button data-tab="actions" onclick="switchTab('actions', this)">Action Queue</button>
-    <button data-tab="prd" onclick="switchTab('prd', this)">PRD</button>
-    <button data-tab="experiments" onclick="switchTab('experiments', this)">Experiments</button>
-    <button data-tab="decisions" onclick="switchTab('decisions', this)">Decisions</button>
-    <button data-tab="health" onclick="switchTab('health', this)">Data Health</button>
-    <button data-tab="memory" onclick="switchTab('memory', this)">Memory</button>
-  </nav>
-
   <main>
+    <!-- ============ FEATURES (trung tâm điều hướng) ============ -->
+    <section id="tab-features" class="panel active">
+      <div class="card">
+        <h2>Tính năng hệ thống</h2>
+        <p style="font-size:13px;color:var(--muted)">Mọi khả năng của Product OS gom về đây. Mỗi tính năng ghi rõ: làm được gì, cần dữ liệu nào, mở ở đâu.</p>
+        <div id="featGroups"></div>
+      </div>
+      <div class="card">
+        <h2>Nạp dữ liệu nhanh (CSV)</h2>
+        <p style="font-size:13px;color:var(--muted)">Dán CSV export - hệ thống tự nhận diện cột. Nguồn: GA4 funnel export, GSC Performance export, Ahrefs/Semrush backlinks, Keyword Planner, SERP tool.</p>
+        <div class="row-inline">
+          <div><label>Loại dữ liệu</label>
+            <select id="csvIngestType">
+              <option value="ga4">GA4 funnel (date, feature, visits, engagements, conversions, value, revenue)</option>
+              <option value="gsc">GSC search (Date, Query, Clicks, Impressions, CTR, Position)</option>
+              <option value="backlinks">Backlinks (source_url, target_url, anchor...)</option>
+              <option value="keywords">Keyword demand (keyword, volume, difficulty, cpc...)</option>
+              <option value="serp">SERP đối thủ (keyword, position, domain...)</option>
+            </select></div>
+          <div><label>Nhãn nguồn (tùy chọn)</label><input id="csvIngestSource" placeholder="csv | ahrefs | semrush..." /></div>
+          <div><label>Ngày snapshot (tùy chọn)</label><input id="csvIngestDate" type="date" /></div>
+        </div>
+        <label>CSV content (dòng đầu là header)</label>
+        <textarea id="csvIngestText" rows="5" style="width:100%;margin:8px 0;padding:8px" placeholder="date,feature_id,step_1_visits,step_2_engagements,step_3_conversions,step_4_value_events,revenue_vnd"></textarea>
+        <button onclick="ingestCsv()">Nạp vào Data Mart</button>
+        <div id="csvIngestMsg" class="msg"></div>
+      </div>
+    </section>
+
     <!-- ============ OVERVIEW ============ -->
     <section id="tab-overview" class="panel active">
       <div class="grid">
@@ -135,6 +186,93 @@
       <div class="card">
         <h2>Action queue <span id="aqMeta" style="font-weight:400;color:var(--muted);font-size:12px"></span></h2>
         <div id="aqItems">Chưa có action queue - chạy <code>product-os actions</code> sau khi scan.</div>
+      </div>
+    </section>
+
+    <section id="tab-lifecycle" class="panel">
+      <div class="card">
+        <h2>Content Lifecycle (Scale - Refresh - Merge - Prune)</h2>
+        <div id="lcCounts" class="row" style="margin-bottom:12px"></div>
+        <div class="row" style="margin-bottom:12px">
+          <button onclick="filterLifecycle('ALL')">Tất cả</button>
+          <button onclick="filterLifecycle('Scale')">Scale (Hạng 4-10)</button>
+          <button onclick="filterLifecycle('Refresh')">Refresh</button>
+          <button onclick="filterLifecycle('Merge')">Merge (Cannibalization)</button>
+          <button onclick="filterLifecycle('Prune')">Prune</button>
+        </div>
+        <div id="lcTable" class="edge">Đang tải...</div>
+      </div>
+    </section>
+
+    <section id="tab-clustering" class="panel">
+      <div class="card">
+        <h2>Keyword Explorer & Intent Clustering</h2>
+        <p style="font-size:13px;color:var(--muted)">Dán danh sách từ khóa (mỗi dòng 1 từ khóa, hoặc định dạng <code>keyword,volume</code>):</p>
+        <textarea id="kwInput" rows="6" style="width:100%;margin:8px 0;padding:8px" placeholder="gửi tiết kiệm online,12100&#10;lãi suất ngân hàng hôm nay,6600&#10;mở thẻ tín dụng online,5400"></textarea>
+        <button onclick="runClustering()">Phân cụm & Chấm điểm</button>
+        <div id="kwResult" style="margin-top:16px"></div>
+      </div>
+    </section>
+
+    <section id="tab-seo" class="panel">
+      <div class="card">
+        <h2>Nhập dữ liệu SEO bên ngoài (CSV)</h2>
+        <p style="font-size:13px;color:var(--muted)">Dán CSV export từ Ahrefs/Semrush/DataForSEO/Keyword Planner. Mỗi lần nạp tạo 1 snapshot - hệ thống tự so sánh để tìm link mới/mất và đối thủ mới.</p>
+        <div class="row-inline">
+          <div><label>Loại dữ liệu</label>
+            <select id="seoIngestType">
+              <option value="backlinks">Backlinks (source_url, target_url, anchor...)</option>
+              <option value="keywords">Keyword demand (keyword, volume, difficulty, cpc...)</option>
+              <option value="serp">SERP đối thủ (keyword, position, domain...)</option>
+            </select></div>
+          <div><label>Nhãn nguồn</label><input id="seoIngestSource" placeholder="ahrefs | semrush | dataforseo | csv" /></div>
+          <div><label>Ngày snapshot</label><input id="seoIngestDate" type="date" /></div>
+        </div>
+        <label>CSV content (dòng đầu là header)</label>
+        <textarea id="seoIngestCsv" rows="5" style="width:100%;margin:8px 0;padding:8px" placeholder="source_url,target_url,anchor_text,link_type&#10;https://blog.example.com/post,https://site.com/page,keyword anchor,dofollow"></textarea>
+        <button onclick="ingestSeoCsv()">Nạp vào Data Mart</button>
+        <div id="seoIngestMsg" class="msg"></div>
+      </div>
+
+      <div class="card">
+        <h2>Keyword tạo business impact (28 ngày gần nhất)</h2>
+        <p style="font-size:12px;color:var(--muted)">est_revenue = clicks keyword / tổng clicks x tổng revenue funnel - <b>ước lượng tương đối để xếp ưu tiên</b>, không phải doanh thu thật.</p>
+        <div id="seoKwImpact">Đang tải...</div>
+      </div>
+
+      <div class="two-col">
+        <div class="card"><h2>Striking distance (quick win)</h2><div id="seoStriking">-</div></div>
+        <div class="card"><h2>Cannibalization</h2><div id="seoCannibal">-</div></div>
+      </div>
+
+      <div class="two-col">
+        <div class="card"><h2>Backlink profile</h2><div id="seoBacklinks">-</div></div>
+        <div class="card"><h2>Keyword thị trường (volume x độ khó)</h2><div id="seoKwMarket">-</div></div>
+      </div>
+
+      <div class="card"><h2>Đối thủ trên SERP</h2><div id="seoSerp">-</div></div>
+
+      <div class="card">
+        <details><summary><b>Chỉ số SEO nghĩa là gì? (glossary cho người không chuyên SEO)</b></summary>
+        <div id="seoGlossary" style="margin-top:10px"></div>
+      </details>
+      </div>
+    </section>
+
+    <section id="tab-connections" class="panel">
+      <div class="card">
+        <h2>Kết nối nguồn dữ liệu (GA4 / Google Search Console)</h2>
+        <div id="connStatus" style="margin-bottom:12px;font-size:13px">Đang kiểm tra...</div>
+        <div style="display:grid;gap:10px;max-width:600px">
+          <label>GA4 Property ID <input id="connGa4" placeholder="123456789" style="width:100%;padding:6px"></label>
+          <label>GSC Site URL <input id="connGsc" placeholder="https://example.com/" style="width:100%;padding:6px"></label>
+          <label>Service Account JSON (tùy chọn cập nhật) <textarea id="connJson" rows="4" style="width:100%;padding:6px" placeholder='{"type": "service_account", ...}'></textarea></label>
+          <div class="row">
+            <button onclick="syncConnection('gsc')">Lưu & Đồng bộ GSC</button>
+            <button onclick="syncConnection('ga4')">Lưu & Đồng bộ GA4</button>
+          </div>
+          <div id="connMsg" class="msg"></div>
+        </div>
       </div>
     </section>
 
@@ -278,7 +416,8 @@
       loadTab(id);
     }
     function loadTab(id) {
-      ({overview: loadOverview, opportunities: loadOpportunities, actions: loadActions,
+      ({overview: loadOverview, opportunities: loadOpportunities, lifecycle: loadLifecycle,
+        clustering: () => {}, seo: loadSeoImpact, connections: loadConnections, actions: loadActions,
         prd: loadPrd, experiments: loadExperiments, decisions: loadDecisions,
         health: loadHealth, memory: loadMemory})[id]?.();
     }
@@ -553,6 +692,209 @@
       } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
     }
 
+    // ---------- lifecycle / clustering / connections ----------
+    let _lcItems = [];
+    async function loadLifecycle() {
+      const d = await api('/api/content-lifecycle');
+      _lcItems = d.items || [];
+      const c = d.counts || {};
+      document.getElementById('lcCounts').innerHTML =
+        `<span class="pill">Scale: ${c.scale || 0}</span> <span class="pill">Refresh: ${c.refresh || 0}</span> <span class="pill">Merge: ${c.merge || 0}</span> <span class="pill">Prune: ${c.prune || 0}</span>`;
+      filterLifecycle('ALL');
+    }
+    function filterLifecycle(action) {
+      const rows = action === 'ALL' ? _lcItems : _lcItems.filter(x => x.action === action);
+      document.getElementById('lcTable').innerHTML = rows2html(rows, [
+        [r => esc(r.url), 'URL'],
+        [r => esc(r.keyword), 'Từ khóa chính'],
+        [r => `<b>${esc(r.action)}</b>`, 'Hành động'],
+        [r => `${r.clicks} / ${r.impressions} (Hạng ${r.position})`, 'Clicks / Impr / Hạng'],
+        [r => esc(r.reason), 'Nguyên nhân'],
+        [r => esc(r.next_step), 'Việc cần làm'],
+        [r => esc(r.target_url || '-'), 'URL đích']
+      ]);
+    }
+    async function runClustering() {
+      const text = document.getElementById('kwInput').value;
+      const box = document.getElementById('kwResult');
+      box.innerHTML = 'Đang phân tích...';
+      try {
+        const d = await api('/api/keyword-cluster', {method: 'POST', body: JSON.stringify({keywords_text: text})});
+        box.innerHTML = (d.clusters || []).map(c =>
+          `<div class="card"><h4>Cluster: ${esc(c.cluster)} (${c.count} từ khóa | Tổng Vol: ${c.total_volume})</h4>` +
+          rows2html(c.keywords, [
+            [r => esc(r.keyword), 'Từ khóa'],
+            [r => r.volume, 'Volume'],
+            [r => r.opp_score, 'Opp Score'],
+            [r => esc(r.quadrant), 'Góc phần tư']
+          ]) + `</div>`
+        ).join('') || '<div class="edge">Không có từ khóa hợp lệ.</div>';
+      } catch (e) { box.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+    }
+    async function loadConnections() {
+      const d = await api('/api/connections/status');
+      document.getElementById('connGa4').value = d.ga4_property_id || '';
+      document.getElementById('connGsc').value = d.gsc_site_url || '';
+      document.getElementById('connStatus').innerHTML =
+        `Trạng thái Credentials: <b>${d.has_credentials ? 'Đã cấu hình' : 'Chưa có file JSON'}</b>`;
+    }
+    async function syncConnection(source) {
+      const msg = document.getElementById('connMsg');
+      msg.className = 'msg'; msg.textContent = 'Đang lưu và đồng bộ...';
+      try {
+        const d = await api('/api/connections/sync', {
+          method: 'POST',
+          body: JSON.stringify({
+            ga4_property_id: document.getElementById('connGa4').value,
+            gsc_site_url: document.getElementById('connGsc').value,
+            credentials_json: document.getElementById('connJson').value,
+            source: source,
+            sync_now: true
+          })
+        });
+        msg.textContent = d.message || 'Thành công!';
+        loadConnections();
+      } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
+    }
+
+    // ---------- SEO IMPACT ----------
+    async function ingestSeoCsv() {
+      const msg = document.getElementById('seoIngestMsg');
+      msg.className = 'msg'; msg.textContent = 'Đang nạp...';
+      try {
+        const d = await api('/api/seo-intelligence/ingest', {
+          method: 'POST',
+          body: JSON.stringify({
+            type: document.getElementById('seoIngestType').value,
+            source: document.getElementById('seoIngestSource').value,
+            date: document.getElementById('seoIngestDate').value,
+            csv: document.getElementById('seoIngestCsv').value
+          })
+        });
+        msg.textContent = (d.ok ? 'Thành công: ' : 'Lỗi: ') + (d.output || '');
+        if (d.ok) loadSeoImpact();
+      } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
+    }
+
+    function seoBucketBadge(b) {
+      const map = {top3: 'badge ACHIEVED', striking_distance: 'badge IN_PROGRESS', other: 'badge PLANNING'};
+      const label = {top3: 'Top 3', striking_distance: 'Hạng 4-20', other: 'Khác'}[b] || b;
+      return `<span class="badge ${map[b] || ''}">${esc(label)}</span>`;
+    }
+
+    async function loadSeoImpact() {
+      let d;
+      try { d = await api('/api/seo-impact'); }
+      catch (e) {
+        document.getElementById('seoKwImpact').innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+        return;
+      }
+      if (d.error) {
+        ['seoKwImpact','seoStriking','seoCannibal','seoBacklinks','seoKwMarket','seoSerp']
+          .forEach(id => document.getElementById(id).innerHTML = `<div class="edge">${esc(d.error)}</div>`);
+        return;
+      }
+
+      // Keyword business impact
+      const kws = (d.keywords && d.keywords.keywords) || [];
+      document.getElementById('seoKwImpact').innerHTML = kws.length
+        ? rows2html(kws.slice(0, 25), [
+            [r => esc(r.keyword), 'Keyword'],
+            [r => fmtN(r.clicks), 'Clicks 28d'],
+            [r => esc(r.avg_pos ?? '-'), 'Vị trí'],
+            [r => fmtN(Math.round(r.est_revenue_vnd || 0)) + ' đ*', 'Rev. ước lượng*'],
+            [r => seoBucketBadge(r.opportunity_bucket), 'Nhóm'],
+            [r => `<span style="font-size:12px;color:var(--muted)">${esc(r.bucket_label || '')}</span>`, 'Gợi ý'],
+          ])
+        : '<div class="edge">Chưa có dữ liệu GSC - nạp qua Data Connections hoặc ingest gsc-csv.</div>';
+
+      // Striking distance + cannibalization (tái dùng gsc_growth)
+      const sd = (d.gsc_growth && d.gsc_growth.striking_distance && d.gsc_growth.striking_distance.keywords) || [];
+      document.getElementById('seoStriking').innerHTML = sd.length
+        ? rows2html(sd.slice(0, 12), [
+            [r => esc(r.keyword), 'Keyword'],
+            [r => esc(r.avg_position), 'Vị trí'],
+            [r => fmtN(r.impressions), 'Impr.'],
+            [r => '+' + fmtN(r.potential_clicks_lift), 'Clicks tiềm năng'],
+          ])
+        : '<div class="edge">Không có striking distance trong kỳ.</div>';
+      const cb = (d.gsc_growth && d.gsc_growth.cannibalization && d.gsc_growth.cannibalization.keywords) || [];
+      document.getElementById('seoCannibal').innerHTML = cb.length
+        ? rows2html(cb.slice(0, 12), [
+            [r => esc(r.keyword), 'Keyword'],
+            [r => r.url_count + ' URLs', 'Số URL tranh'],
+            [r => esc((r.pages || []).map(p => p.page).join('<br>')), 'Các URL'],
+          ])
+        : '<div class="edge">Không phát hiện cannibalization.</div>';
+
+      // Backlinks
+      const bl = d.backlinks || {};
+      const prof = bl.profiles || [];
+      let blHtml = '';
+      if (prof.length) {
+        blHtml += `<div class="kpi"><span class="pill">${bl.snapshots ? bl.snapshots.length : 0} snapshots</span>` +
+          `<span class="pill">${fmtN((bl.new_links || []).length)} link mới</span>` +
+          `<span class="pill">${fmtN((bl.lost_links || []).length)} link mất</span></div>`;
+        blHtml += rows2html(prof.slice(0, 10), [
+          [r => esc(r.target_domain), 'Domain'],
+          [r => fmtN(r.referring_domains), 'Ref. domains'],
+          [r => fmtN(r.total_links), 'Links'],
+          [r => (r.dofollow_pct ?? '-') + '%', 'Dofollow'],
+        ]);
+        const anchors = (bl.top_anchors || []).slice(0, 8);
+        if (anchors.length) blHtml += '<h3>Anchor phổ biến</h3>' + rows2html(anchors, [
+          [r => esc(r.anchor_text), 'Anchor'], [r => fmtN(r.domains), 'Domains'], [r => fmtN(r.links), 'Links']]);
+      } else {
+        blHtml = `<div class="edge">${esc(bl.note || 'Chưa có backlink data.')}</div>`;
+      }
+      document.getElementById('seoBacklinks').innerHTML = blHtml;
+
+      // Keyword market
+      const km = (d.keyword_market && d.keyword_market.keywords) || [];
+      document.getElementById('seoKwMarket').innerHTML = km.length
+        ? rows2html(km.slice(0, 15), [
+            [r => esc(r.keyword), 'Keyword'],
+            [r => fmtN(r.monthly_volume), 'Volume'],
+            [r => esc(r.keyword_difficulty ?? '-'), 'Độ khó'],
+            [r => fmtN(r.our_position || 0) || '-', 'Vị trí'],
+            [r => fmtN(r.est_revenue_vnd ? Math.round(r.est_revenue_vnd) : 0) + ' đ*', 'Rev.*'],
+          ])
+        : `<div class="edge">${esc((d.keyword_market && d.keyword_market.note) || 'Chưa có keyword demand data - dùng form phía trên hoặc CLI.')}</div>`;
+
+      // SERP competitors
+      const sp = d.serp || {};
+      const comps = sp.competitors || [];
+      const gaps = sp.gap_keywords || [];
+      let spHtml = '';
+      if (comps.length) {
+        spHtml += rows2html(comps.slice(0, 12), [
+          [r => esc(r.domain), 'Domain đối thủ'],
+          [r => fmtN(r.keywords_present), 'Keywords có mặt'],
+          [r => fmtN(r.top10_slots), 'Top10 slots'],
+          [r => (r.top3_pct ?? '-') + '%', '% Top3'],
+        ]);
+        if (gaps.length) spHtml += '<h3>Keyword nhiều đối thủ tranh (content gap)</h3>' + rows2html(gaps.slice(0, 10), [
+          [r => esc(r.keyword), 'Keyword'],
+          [r => fmtN(r.competitor_domains), 'Đối thủ top10'],
+          [r => fmtN(r.our_clicks_28d || 0), 'Clicks mình 28d'],
+        ]);
+      } else {
+        spHtml = `<div class="edge">${esc(sp.note || 'Chưa có SERP data - ingest serp-csv.')}</div>`;
+      }
+      document.getElementById('seoSerp').innerHTML = spHtml;
+
+      // Glossary
+      const gl = d.glossary || {};
+      document.getElementById('seoGlossary').innerHTML = Object.keys(gl).length
+        ? rows2html(Object.entries(gl).map(([k, v]) => ({key: k, ...v})), [
+            [r => `<b>${esc(r.name)}</b><br><code style="font-size:11px">${esc(r.key)}</code>`, 'Chỉ số'],
+            [r => esc(r.meaning), 'Là gì'],
+            [r => esc(r.so_what), 'Tác động'],
+            [r => esc(r.action), 'Nên làm gì'],
+          ])
+        : '';
+    }
+
     // ---------- boot ----------
     const d0 = new Date(); d0.setDate(d0.getDate() + 14);
     document.getElementById('decDate').value = d0.toISOString().slice(0, 10);
@@ -562,5 +904,6 @@
       loadTab('overview');
     }
   </script>
+  </div>
 </body>
 </html>

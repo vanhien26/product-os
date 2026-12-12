@@ -247,6 +247,38 @@ capabilities:
       - failures
       - warnings
 
+  # --- SEO Intelligence (external data) ---
+  seo_impact_review:
+    purpose: Tổng hợp keyword impact, backlink profile, SERP đối thủ thành business outcome kèm glossary dịch metric
+    entrypoint: scripts/seo_impact_report.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+    sources:
+      - 07_ANALYTICS/data/analytics.sqlite (fact_search_daily, fact_funnel_daily,
+        fact_backlink_snapshot, fact_keyword_snapshot, fact_serp_snapshot,
+        v_keyword_business_impact, v_backlink_profile)
+    output_contract:
+      - glossary (METRIC_GLOSSARY - bắt buộc dịch metric sang business)
+      - keywords.business_impact
+      - backlinks.new_lost_links
+      - serp.gap_keywords
+    verification:
+      - est_revenue_vnd chỉ là phân bổ tỷ lệ - cấm kết luận doanh thu tuyệt đối
+      - keyword_difficulty không so sánh chéo provider
+
+  ingest_seo_csv:
+    purpose: Nạp CSV backlink/keyword demand/SERP vào snapshot tables của pack seo-intelligence
+    entrypoint: packs/seo-intelligence/ingest_backlinks_csv.py
+    read_only: false
+    requires_approval: false
+    external_write: false
+    sources:
+      - reports/imports/*.csv (khi ingest qua UI)
+    verification:
+      - Idempotent theo snapshot_date (re-ingest cùng ngày ghi đè)
+      - Ghi ingest_runs lineage + *_dataset_mode='real'
+
   # --- Operating Loop ---
   loop:
     purpose: Chạy một chu kỳ Loop gồm ingest, audit, knowledge check và dashboard

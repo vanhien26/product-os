@@ -16,8 +16,11 @@ Bảo mật:
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import sqlite3
+import subprocess
+import sys
 import time
 import webbrowser
 from collections import defaultdict, deque
@@ -28,7 +31,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from . import memory
+from . import gsc_growth, memory
 from .workspace import KERNEL_ROOT, collect_session_context, find_workspace
 
 UI_HTML_PATH = Path(__file__).resolve().parent / "ui_app.html"
@@ -527,7 +530,260 @@ def _close_decision(ws: Path, decision_id: int, body: dict[str, Any]) -> tuple[i
     return 200, {"id": decision_id, "actual_val": actual, "status": new_status}
 
 
+def _get_content_lifecycle(ws: Path) -> dict[str, Any]:
+    """Tổng hợp dữ liệu Scale - Refresh - Merge - Prune từ GSC SQLite."""
+    conn = _connect_ro(ws)
+    if conn is None:
+        return {"has_data": False, "items": [], "counts": {"scale": 0, "refresh": 0, "merge": 0, "prune": 0}}
+    try:
+        items: list[dict[str, Any]] = []
+        # 1. Striking Distance -> Scale
+        sd = gsc_growth.find_striking_distance(conn, days=28, min_impressions=50, limit=30)
+        for row in sd.get("keywords", []):
+            items.append({
+                "url": row.get("top_page") or "/",
+                "keyword": row.get("keyword"),
+                "action": "Scale",
+                "clicks": row.get("clicks", 0),
+                "impressions": row.get("impressions", 0),
+                "position": row.get("avg_position", 0),
+                "reason": f"Hạng {row.get('avg_position')} với {row.get('impressions')} lượt hiển thị, CTR thấp ({row.get('ctr', 0)}%)",
+                "next_step": "Bổ sung thực thể, FAQ và 3-5 internal link để đẩy vào Top 1-3.",
+                "target_url": "",
+            })
+
+        # 2. Cannibalization -> Merge
+        cann = gsc_growth.find_seo_cannibalization(conn, days=28, min_impressions=50, limit=25)
+        for row in cann.get("keywords", []):
+            pages = row.get("pages") or []
+            primary = pages[0].get("page", "") if pages else ""
+            secondary = ", ".join(p.get("page", "") for p in pages[1:3])
+            items.append({
+                "url": secondary or primary,
+                "keyword": row.get("keyword"),
+                "action": "Merge",
+                "clicks": sum(p.get("clicks", 0) for p in pages),
+                "impressions": sum(p.get("impressions", 0) for p in pages),
+                "position": pages[0].get("avg_position", 0) if pages else 0,
+                "reason": f"{row.get('url_count', 2)} URL cùng tranh 1 từ khóa",
+                "next_step": "Gộp nội dung vào URL chính và Redirect 301 các URL phụ.",
+                "target_url": primary,
+            })
+
+        counts = {
+            "scale": sum(1 for x in items if x["action"] == "Scale"),
+            "refresh": sum(1 for x in items if x["action"] == "Refresh"),
+            "merge": sum(1 for x in items if x["action"] == "Merge"),
+            "prune": sum(1 for x in items if x["action"] == "Prune"),
+        }
+        return {"has_data": len(items) > 0, "items": items, "counts": counts}
+    finally:
+        conn.close()
+
+
+def _read_env_file(ws: Path) -> dict[str, str]:
+    env_path = ws / ".env"
+    data: dict[str, str] = {}
+    if not env_path.exists():
+        return data
+    for line in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        data[k.strip()] = v.strip().strip('"').strip("'")
+    return data
+
+
+def _write_env_vars(ws: Path, updates: dict[str, str]) -> None:
+    env_path = ws / ".env"
+    lines = env_path.read_text(encoding="utf-8", errors="ignore").splitlines() if env_path.exists() else []
+    seen = set()
+    new_lines = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            k = stripped.split("=", 1)[0].strip()
+            if k in updates:
+                new_lines.append(f'{k}="{updates[k]}"')
+                seen.add(k)
+                continue
+        new_lines.append(line)
+    for k, v in updates.items():
+        if k not in seen and v:
+            new_lines.append(f'{k}="{v}"')
+    env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+
+def _get_connections_status(ws: Path) -> dict[str, Any]:
+    env = _read_env_file(ws)
+    ga4_id = env.get("GA4_PROPERTY_ID") or os.environ.get("GA4_PROPERTY_ID", "")
+    gsc_url = env.get("GSC_SITE_URL") or os.environ.get("GSC_SITE_URL", "")
+    cred_path = env.get("GSC_CREDENTIALS_PATH") or env.get("GA4_CREDENTIALS_PATH") or ""
+    return {
+        "ga4_property_id": ga4_id,
+        "gsc_site_url": gsc_url,
+        "has_credentials": bool(cred_path and Path(cred_path).exists()),
+        "credentials_path": cred_path,
+    }
+
+
+def _save_and_sync_connection(ws: Path, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    ga4_id = str(body.get("ga4_property_id", "")).strip()
+    gsc_url = str(body.get("gsc_site_url", "")).strip()
+    cred_json = str(body.get("credentials_json", "")).strip()
+    source = str(body.get("source", "gsc")).strip().lower()
+
+    updates: dict[str, str] = {}
+    if ga4_id:
+        updates["GA4_PROPERTY_ID"] = ga4_id
+    if gsc_url:
+        updates["GSC_SITE_URL"] = gsc_url
+
+    if cred_json:
+        try:
+            json.loads(cred_json)
+        except json.JSONDecodeError:
+            return 400, {"error": "File JSON Service Account không hợp lệ."}
+        secret_dir = ws / ".secrets"
+        secret_dir.mkdir(parents=True, exist_ok=True)
+        cred_file = secret_dir / "google_service_account.json"
+        cred_file.write_text(cred_json, encoding="utf-8")
+        updates["GA4_CREDENTIALS_PATH"] = str(cred_file)
+        updates["GSC_CREDENTIALS_PATH"] = str(cred_file)
+
+    if updates:
+        _write_env_vars(ws, updates)
+
+    if not body.get("sync_now", True):
+        return 200, {"ok": True, "message": "Đã lưu cấu hình kết nối."}
+
+    if source not in ("ga4", "gsc"):
+        return 400, {"error": "source phải là 'ga4' hoặc 'gsc'."}
+
+    cmd_env = os.environ.copy()
+    cmd_env.update(_read_env_file(ws))
+    proc = subprocess.run(
+        [sys.executable, "-m", "product_os.cli", "ingest", source],
+        cwd=str(ws),
+        env=cmd_env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    if proc.returncode != 0:
+        return 500, {
+            "ok": False,
+            "error": (proc.stderr or proc.stdout or "Đồng bộ thất bại").strip()[-500:],
+        }
+    return 200, {"ok": True, "message": f"Đã đồng bộ {source.upper()} thành công.", "output": proc.stdout[-500:]}
+
+
+def _run_keyword_cluster(ws: Path, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    """Phân cụm danh sách từ khóa (text hoặc CSV) bằng keyword_intelligence."""
+    raw_text = str(body.get("keywords_text", "")).strip()
+    if not raw_text:
+        return 400, {"error": "Vui lòng nhập danh sách từ khóa hoặc nội dung CSV."}
+
+    skill_scripts = KERNEL_ROOT / ".agents" / "skills" / "keyword-clustering-strategy" / "scripts"
+    if str(skill_scripts) not in sys.path:
+        sys.path.insert(0, str(skill_scripts))
+    try:
+        import keyword_intelligence as ki
+    except Exception as exc:
+        return 500, {"error": f"Không nạp được engine clustering: {exc}"}
+
+    classifier = ki.MultiSignalIntentClassifier()
+    clusters: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for line in raw_text.splitlines():
+        line = line.strip()
+        if not line or line.lower().startswith("keyword"):
+            continue
+        parts = [p.strip() for p in line.split(",")]
+        kw = ki.clean_val(parts[0])
+        if not kw:
+            continue
+        vol = int(ki.clean_val(parts[1])) if len(parts) > 1 and parts[1].isdigit() else 100
+        intent = classifier.classify(kw)
+        opp = ki.calculate_opportunity_score(vol, 0.3, intent, 0.0)
+        quad = ki.classify_quadrant(vol, 0.3, intent, opp)
+        clusters[intent].append({"keyword": kw, "volume": vol, "intent": intent, "opp_score": round(opp, 2), "quadrant": quad})
+
+    result = [
+        {"cluster": k, "count": len(v), "total_volume": sum(x["volume"] for x in v), "keywords": sorted(v, key=lambda x: x["opp_score"], reverse=True)[:50]}
+        for k, v in clusters.items()
+    ]
+    return 200, {"clusters": sorted(result, key=lambda x: x["total_volume"], reverse=True)}
+
+
 # ------------------------------------------------------------------ handler
+
+
+# Map loại dữ liệu -> adapter CSV trong kernel packs. Mọi adapter nhận file CSV
+# làm positional arg; một số pack SEO nhận thêm --date/--source.
+CSV_INGEST_SCRIPTS = {
+    "ga4": "packs/web-analytics/ingest_ga4_csv.py",
+    "gsc": "packs/web-analytics/ingest_gsc_csv.py",
+    "backlinks": "packs/seo-intelligence/ingest_backlinks_csv.py",
+    "keywords": "packs/seo-intelligence/ingest_keywords_csv.py",
+    "serp": "packs/seo-intelligence/ingest_serp_csv.py",
+}
+
+# Các loại hỗ trợ tham số --date/--source (pack seo-intelligence)
+_CSV_INGEST_WITH_OPTS = {"backlinks", "keywords"}
+_CSV_INGEST_WITH_DATE = {"backlinks", "keywords", "serp"}
+
+
+def _ingest_csv(ws: Path, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    """Nhận CSV text từ UI, lưu vào reports/imports/ rồi chạy adapter tương ứng."""
+    itype = str(body.get("type") or "").strip().lower()
+    csv_text = str(body.get("csv") or "")
+    if itype not in CSV_INGEST_SCRIPTS:
+        return 400, {"error": f"type phải là một trong: {', '.join(CSV_INGEST_SCRIPTS)}"}
+    if not csv_text.strip():
+        return 400, {"error": "Thiếu nội dung CSV (cột csv)."}
+    if len(csv_text) > 5_000_000:
+        return 400, {"error": "CSV vượt 5MB - hãy ingest qua CLI thay thế."}
+
+    rel = CSV_INGEST_SCRIPTS[itype]
+    # Workspace thật có packs/ symlink tới kernel; fallback kernel trực tiếp
+    # cho workspace tối thiểu (dev/test) chưa scaffold packs.
+    kernel_packs = Path(__file__).resolve().parent / "kernel"
+    script = ws / rel
+    if not script.is_file():
+        script = kernel_packs / rel
+    if not script.is_file():
+        return 500, {"error": f"Thiếu adapter {rel}"}
+
+    imports_dir = ws / "reports" / "imports"
+    imports_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    csv_path = imports_dir / f"{itype}_{stamp}.csv"
+    csv_path.write_text(csv_text, encoding="utf-8")
+
+    args = [sys.executable, str(script), str(csv_path)]
+    snap_date = str(body.get("date") or "").strip()
+    if itype in _CSV_INGEST_WITH_DATE and snap_date:
+        args += ["--date", snap_date]
+    src_label = str(body.get("source") or "").strip()
+    if itype in _CSV_INGEST_WITH_OPTS and src_label:
+        args += ["--source", src_label]
+
+    env = dict(os.environ)
+    env["PRODUCT_OS_ROOT"] = str(ws)
+    env["PRODUCT_OS_WORKSPACE"] = str(ws)
+    try:
+        proc = subprocess.run(args, cwd=ws, env=env,
+                              capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return 504, {"error": "Ingest quá 120s - thử file nhỏ hơn."}
+    out = (proc.stdout or "") + (("\n" + proc.stderr) if proc.stderr else "")
+    return (200 if proc.returncode == 0 else 500), {
+        "ok": proc.returncode == 0,
+        "returncode": proc.returncode,
+        "file": str(csv_path.relative_to(ws)),
+        "output": out.strip()[-4000:],
+    }
 
 
 def make_handler(ws: Path, token: str):
@@ -622,6 +878,23 @@ def make_handler(ws: Path, token: str):
             if parsed.path == "/api/decisions":
                 self._send_json(200, _get_decisions(ws))
                 return
+            if parsed.path == "/api/content-lifecycle":
+                self._send_json(200, _get_content_lifecycle(ws))
+                return
+            if parsed.path == "/api/seo-impact":
+                conn = _connect_ro(ws)
+                if conn is None:
+                    self._send_json(200, {"error": "Chưa có Data Mart - chạy setup trước."})
+                    return
+                try:
+                    from . import seo_impact
+                    self._send_json(200, seo_impact.get_seo_impact(conn))
+                finally:
+                    conn.close()
+                return
+            if parsed.path == "/api/connections/status":
+                self._send_json(200, _get_connections_status(ws))
+                return
             if parsed.path == "/api/memory":
                 q = (qs.get("q") or [""])[0]
                 fk = (qs.get("feature_key") or [""])[0]
@@ -711,6 +984,27 @@ def make_handler(ws: Path, token: str):
 
             if parsed.path == "/api/experiments":
                 code, res = _create_experiment(ws, body)
+                self._send_json(code, res)
+                return
+
+            if parsed.path == "/api/connections/sync":
+                code, res = _save_and_sync_connection(ws, body)
+                self._send_json(code, res)
+                return
+
+            if parsed.path == "/api/keyword-cluster":
+                code, res = _run_keyword_cluster(ws, body)
+                self._send_json(code, res)
+                return
+
+            if parsed.path == "/api/ingest/csv":
+                code, res = _ingest_csv(ws, body)
+                self._send_json(code, res)
+                return
+
+            # Alias cũ - giữ tương thích
+            if parsed.path == "/api/seo-intelligence/ingest":
+                code, res = _ingest_csv(ws, body)
                 self._send_json(code, res)
                 return
 

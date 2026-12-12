@@ -56,7 +56,7 @@ Sau `product-os scan`, đọc `reports/web_review.md` trước khi lập kế ho
 
 ## Nguồn tham khảo và phạm vi kế thừa
 
-- Từ MoMo Base: `02_FRAMEWORKS/seo-execution-sop.md` gợi ý quy trình intent -> kiến trúc thông tin -> QA -> đo chuyển đổi. `04_MOSPARK_PLATFORM/mospark_seo_geo_score.md` gợi ý kiểm tra trước xuất bản. `02_FRAMEWORKS/ai_signal_driven_seo_workflow.md` gợi ý dùng tín hiệu GSC để chọn trang cần làm mới. Đây là kinh nghiệm của một dự án, không phải chuẩn điểm hoặc ngưỡng áp dụng chung.
+- Tham khảo thêm: quy trình intent -> kiến trúc thông tin -> QA -> đo chuyển đổi; checklist kiểm tra trước xuất bản; dùng tín hiệu GSC để chọn trang cần làm mới. Đây là kinh nghiệm tham khảo, không phải chuẩn điểm hoặc ngưỡng áp dụng chung.
 - [Google Search Central: AI features](https://developers.google.com/search/docs/appearance/ai-features) nêu các nguyên tắc SEO nền tảng vẫn áp dụng; không yêu cầu file AI hoặc schema đặc biệt để vào AI Overviews.
 - [Google Search Central: nội dung hữu ích](https://developers.google.com/search/docs/fundamentals/creating-helpful-content) nhấn mạnh nội dung phục vụ người đọc, độ chính xác và thông tin tác giả phù hợp.
 - [Google Search Central: structured data](https://developers.google.com/search/docs/appearance/structured-data/sd-policies) không bảo đảm rich result dù markup đúng.

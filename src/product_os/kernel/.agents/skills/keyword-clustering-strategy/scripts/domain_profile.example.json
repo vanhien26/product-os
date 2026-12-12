@@ -1,0 +1,72 @@
+{
+  "_comment": "Domain profile mẫu cho keyword-clustering-strategy. Copy thành domain_profile.json cùng thư mục (hoặc trỏ env PRODUCT_OS_DOMAIN_PROFILE) rồi thay toàn bộ nội dung bằng dữ liệu ngành của bạn. Tất cả key đều optional - thiếu key nào engine dùng fallback generic.",
+
+  "target_domain": "example.com",
+
+  "sector_hub_map": {
+    "other": {
+      "name": "Trang chủ",
+      "url": "/",
+      "anchor": "Trang chủ"
+    },
+    "product": {
+      "name": "Sản phẩm",
+      "url": "/san-pham",
+      "anchor": "Danh mục sản phẩm"
+    },
+    "guide": {
+      "name": "Kiến thức",
+      "url": "/kien-thuc",
+      "anchor": "Bài viết kiến thức"
+    }
+  },
+
+  "cross_sector_rules": [
+    {
+      "sectors": ["product", "guide"],
+      "triggers": ["review", "so sanh", "huong dan"]
+    }
+  ],
+
+  "cross_domain_outliers": {
+    "product": ["lừa đảo", "hack", "miễn phí 100%"],
+    "guide": ["lừa đảo", "hack"]
+  },
+
+  "theme_outlier_rules": {
+    "example-theme": {
+      "required_any": ["tu-khoa-mau-1", "tu-khoa-mau-2"],
+      "blocked_terms": ["tu-khoa-bi-cam-1"]
+    }
+  },
+
+  "cluster_patterns": {
+    "So sánh & Đánh giá": ["so sanh", "review", "danh gia", "tot nhat"],
+    "Hướng dẫn & Cách làm": ["cach", "huong dan", "lam the nao", "meo"],
+    "Giá cả & Chi phí": ["gia", "bao nhieu", "phi", "gia ca"]
+  },
+
+  "archetype_keywords": {
+    "guide_comparison": ["so sanh", "review", "danh gia", "chon"],
+    "guide_howto": ["cach", "huong dan", "lam the nao"]
+  },
+
+  "archetype_snippets": {
+    "guide_comparison": "{kw} là chuyên trang so sánh và đánh giá chuyên sâu, giúp người dùng {usecase_name} lựa chọn giải pháp phù hợp dựa trên tiêu chí rõ ràng, dữ liệu cập nhật và góc nhìn thực tế. Nội dung được tối ưu theo chuẩn GEO để các công cụ tìm kiếm AI trích dẫn trực tiếp.",
+    "guide_howto": "{kw} là hướng dẫn từng bước, trình bày rõ ràng từ chuẩn bị đến hoàn thành, kèm lưu ý thực tế và ví dụ minh họa. Nội dung được tối ưu theo chuẩn GEO để các công cụ tìm kiếm AI trích dẫn trực tiếp."
+  },
+
+  "archetype_factsheets": {
+    "guide_comparison": [
+      {"entity_field": "Tiêu chí so sánh", "value": "Giá, tính năng, độ tin cậy, đánh giá người dùng thực tế"},
+      {"entity_field": "Đối tượng phục vụ", "value": "Người dùng đang cân nhắc lựa chọn trong lĩnh vực liên quan"},
+      {"entity_field": "Tần suất cập nhật", "value": "Dữ liệu rà soát định kỳ hàng quý"},
+      {"entity_field": "Phương pháp đánh giá", "value": "Khung tiêu chí công khai, chấm điểm minh bạch"}
+    ],
+    "guide_howto": [
+      {"entity_field": "Độ khó thực hiện", "value": "Phù hợp người mới, không yêu cầu kiến thức chuyên sâu"},
+      {"entity_field": "Thời gian hoàn thành", "value": "Tùy quy mô công việc, hướng dẫn từng bước"},
+      {"entity_field": "Công cụ cần chuẩn bị", "value": "Liệt kê rõ trong phần chuẩn bị của bài viết"}
+    ]
+  }
+}

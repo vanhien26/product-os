@@ -138,6 +138,9 @@ INGEST_SCRIPTS = {
     "google-ads": "packs/google-ads/ingest_google_ads_api.py",
     "google-ads-csv": "packs/google-ads/ingest_google_ads_csv.py",
     "commerce-csv": "packs/backend-mcp/ingest_commerce_csv.py",
+    "backlinks-csv": "packs/seo-intelligence/ingest_backlinks_csv.py",
+    "keywords-csv": "packs/seo-intelligence/ingest_keywords_csv.py",
+    "serp-csv": "packs/seo-intelligence/ingest_serp_csv.py",
 }
 
 
@@ -161,7 +164,8 @@ def cmd_ingest(root: str, rest: list) -> int:
     if not script:
         print(f"[!] Nguồn '{source}' không hợp lệ. Chọn: {', '.join(INGEST_SCRIPTS)}")
         return 1
-    if source in ("ga4-csv", "gsc-csv", "ai-citations-csv", "meta-ads-csv", "google-ads-csv", "commerce-csv") and not args:
+    if source in ("ga4-csv", "gsc-csv", "ai-citations-csv", "meta-ads-csv", "google-ads-csv", "commerce-csv",
+                  "backlinks-csv", "keywords-csv", "serp-csv") and not args:
         print(f"[!] Cần truyền đường dẫn file CSV: product-os ingest {source} <file.csv>")
         return 1
     return run_script(ws, script, args)
@@ -261,6 +265,7 @@ DISPATCH = {
     "ingest": cmd_ingest,
     "dashboard": cmd_dashboard,
     "query": lambda root, rest: cmd_passthrough(root, "scripts/query_analytics.py", rest),
+    "seo-impact": lambda root, rest: cmd_passthrough(root, "scripts/seo_impact_report.py", rest),
     "decide": lambda root, rest: cmd_passthrough(root, "scripts/track_decisions.py", rest),
     "prioritize": lambda root, rest: cmd_passthrough(root, "scripts/prioritize_initiatives.py", rest),
     "verify": lambda root, rest: (lambda ws: run_bash(ws, "scripts/verify.sh") if ws else 1)(ws_or_fail(root)),
@@ -289,10 +294,11 @@ USAGE = """product-os - Product OS CLI
   cwv [--url URL|--from-scan|--from-gsc]      Core Web Vitals qua PageSpeed Insights (cần PSI_API_KEY)
   loop [--ingest|--inspect N|--audit|--knowledge|--cwv|--dashboard|--all]  Chạy 1 chu kỳ Operating Loop
   review-web [args]                            Tạo lại review từ scan và GSC hiện có
-  ingest <ga4|gsc|gsc-inspect|gtm|ga4-csv|gsc-csv|ai-citations-csv|meta-ads|meta-ads-csv|google-ads|google-ads-csv|commerce-csv> [args]  Nạp dữ liệu
+  ingest <ga4|gsc|gsc-inspect|gtm|ga4-csv|gsc-csv|ai-citations-csv|meta-ads|meta-ads-csv|google-ads|google-ads-csv|commerce-csv|backlinks-csv|keywords-csv|serp-csv> [args]  Nạp dữ liệu
   notify-indexnow --host H --key K <--urls|--url-file|--from-scan> [--dry-run]  Ping IndexNow (Bing/AI search)
   dashboard [args]                             Sinh dashboard.html
   query [args]                                 Truy vấn data mart
+  seo-impact [--limit N|--json]                Báo cáo SEO impact gắn business outcome
   decide [args]                                Decision log (track_decisions.py)
   prioritize [args]                            Xếp hạng initiatives RICE
   verify                                       Smoke test kernel

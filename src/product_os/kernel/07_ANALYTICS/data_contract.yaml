@@ -132,6 +132,46 @@ tables:
       conversions: REAL
       reported_revenue: REAL
 
+  fact_backlink_snapshot:
+    required: false
+    freshness_days: 45
+    date_column: snapshot_date
+    columns:
+      snapshot_date: TEXT
+      source_url: TEXT
+      target_url: TEXT
+      source_domain: TEXT
+      target_domain: TEXT
+      anchor_text: TEXT
+      link_type: TEXT
+      rel_attr: TEXT
+      source: TEXT
+
+  fact_keyword_snapshot:
+    required: false
+    freshness_days: 45
+    date_column: snapshot_date
+    columns:
+      snapshot_date: TEXT
+      keyword: TEXT
+      monthly_volume: INTEGER
+      keyword_difficulty: REAL
+      cpc: REAL
+      our_position: REAL
+      source: TEXT
+
+  fact_serp_snapshot:
+    required: false
+    freshness_days: 45
+    date_column: snapshot_date
+    columns:
+      snapshot_date: TEXT
+      keyword: TEXT
+      position: INTEGER
+      domain: TEXT
+      url: TEXT
+      title: TEXT
+
   decision_audit_trail:
     required: false
     columns:

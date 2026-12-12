@@ -68,7 +68,8 @@ def mark_source_real(
 
     adapter/date_from/date_to/rows_upserted đi vào ingest_runs làm lineage.
     """
-    if source not in ("ga4", "gsc", "meta_ads", "google_ads", "index"):
+    if source not in ("ga4", "gsc", "meta_ads", "google_ads", "index",
+                      "backlinks", "keywords", "serp"):
         raise ValueError(f"Unknown source: {source}")
     conn.execute(
         "INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'real')",
