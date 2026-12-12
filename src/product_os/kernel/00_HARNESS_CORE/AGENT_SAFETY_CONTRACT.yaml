@@ -31,3 +31,20 @@ external_mcp_guard:
   max_budget_change_pct_per_edit: 20
   cooldown_hours_between_edits: 48
   audit_log: 07_ANALYTICS/data/mcp_audit.jsonl
+
+mcp_write_approval:
+  # Trust boundary: single-user local MCP server. Cùng process, cùng trust
+  # domain - agent về nguyên tắc gọi được mọi tool được expose.
+  # Approval gate chống GHI NHẦM TỰ ĐỘNG (agent quên preview, retry sai args),
+  # KHÔNG phải security boundary chống agent cố ý tự duyệt.
+  # Separation of duties thật: MCP client config KHÔNG expose
+  # agent_resolve_approval cho agent role; human approve qua kênh riêng
+  # (CLI product-os / UI), hoặc chấp nhận resolved_by do caller tự khai.
+  gated_tools_source: 00_HARNESS_CORE/AGENT_MCP_TOOLS.yaml (requires_approval=true)
+  fail_closed: true   # registry không đọc được hoặc thiếu data mart -> deny write tool
+  fingerprint: sha256 của args đã bind theo signature (positional == kwargs)
+  approval_match: APPROVED row trong agent_approvals với detail.fingerprint khớp
+  known_limitation:
+    - approval không expire và không one-time-use (replay cùng args vẫn pass)
+    - resolved_by do caller khai, chưa xác thực danh tính
+    - registry thiếu entry cho write tool mới -> chỉ check_contracts chặn ở CI

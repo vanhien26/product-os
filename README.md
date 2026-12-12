@@ -139,7 +139,7 @@ For a first report, run `product-os first-report`. It prints the setup path and 
 
 After `product-os scan`, run `product-os actions` to create `reports/action_queue.json`. Each finding keeps its URL, evidence, suggested fix, and missing evidence. Add an owner and review date before recording a measured decision with `product-os decide --add`. Rebuilding the queue for the same website keeps the owner, review date, and status you entered. The dashboard shows up to 20 findings and source health after you rebuild it.
 
-Product OS exposes 16 MCP tools for preflight gates, dataset checks, funnel and search queries, ad and commerce queries, decision logging, project context, index coverage, web health, and knowledge search. Configure your MCP client:
+Product OS exposes 44 MCP tools for preflight gates, daily ops checks, project portfolio, guarded ad change sets, dataset checks, funnel and search queries, ad and commerce queries, SEO impact analysis, decision logging, project context, index coverage, web health, agent run control, and knowledge search. Configure your MCP client:
 
 ```json
 {

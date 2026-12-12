@@ -31,6 +31,7 @@ Tools:
   generate_content_brief - dàn ý bài viết từ GSC keywords + memory insights
 """
 
+import functools
 import json
 import os
 import sqlite3
@@ -98,6 +99,24 @@ def _cfg() -> dict:
         return yaml.safe_load(p.read_text(encoding="utf-8")) or {}
     except Exception:
         return {}
+
+
+def _require_write_approval(fn):
+    """Chặn MCP write tool (registry requires_approval=true) cho tới khi có
+    approval APPROVED khớp fingerprint args trong agent_approvals.
+
+    Flow: tool trả denial kèm approval_request -> agent gọi
+    agent_request_approval(action, detail=approval_request.detail) -> human
+    approve qua agent_resolve_approval -> agent retry tool với cùng args.
+    """
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        from .agent_runtime import gated_write_check
+        denial = gated_write_check(_ledger_db(), fn.__name__, args, kwargs, func=fn)
+        if denial is not None:
+            return denial
+        return fn(*args, **kwargs)
+    return wrapper
 
 
 @mcp.tool()
@@ -391,6 +410,7 @@ def list_decisions(status: str = "") -> list:
 
 
 @mcp.tool()
+@_require_write_approval
 def log_decision(decision_name: str, metric_name: str, baseline_val: float,
                  target_val: float, review_date: str, metric_sql: str = "",
                  metric_direction: str = "higher", notes: str = "",
@@ -529,10 +549,74 @@ def get_web_health_summary() -> dict:
 
 
 @mcp.tool()
-def agent_preflight() -> dict:
-    """Preflight các cổng agent: context, dataset, MCP, CLI, eval routing, freshness, capability, safety, evidence, docs, skills."""
+def agent_preflight(allow_stale: bool = False) -> dict:
+    """Preflight các cổng agent: context, dataset, MCP, CLI, eval routing, freshness, capability, safety, evidence, docs, skills.
+    allow_stale=True: override dataset cũ quá 7 ngày (phải ghi nhận trong báo cáo)."""
     from .preflight import build_preflight
-    return build_preflight(_ws())
+    return build_preflight(_ws(), allow_stale=allow_stale)
+
+
+@mcp.tool()
+def daily_ops_check(days: int = 7) -> dict:
+    """Daily ops check xuyên kênh (read-only): dataset, ads theo nguồn (spend/CPA kỳ này so kỳ trước),
+    search clicks và keyword tụt, quyết định quá hạn review, approval đang chờ người duyệt."""
+    from .daily_check import build_daily_check
+    db = _ws() / "07_ANALYTICS" / "data" / "analytics.sqlite"
+    return build_daily_check(db, days=days)
+
+
+@mcp.tool()
+def propose_change_set(platform: str, action: str, target_id: str,
+                       params: dict | None = None) -> dict:
+    """Tạo đề xuất thay đổi ads (chưa áp dụng). params quy ước before/after. Ngân sách lệch quá 20% bị chặn ngay."""
+    from .change_sets import create_change_set
+    db = _ws() / "07_ANALYTICS" / "data" / "analytics.sqlite"
+    try:
+        return create_change_set(db, platform, action, str(target_id), params or {})
+    except ValueError as exc:
+        return {"error": str(exc)}
+
+
+@mcp.tool()
+def preview_change_set(change_set_id: int) -> dict:
+    """Xem trước thay đổi của một change set theo từng trường before -> after."""
+    from .change_sets import preview_change_set as _preview
+    db = _ws() / "07_ANALYTICS" / "data" / "analytics.sqlite"
+    try:
+        return _preview(db, change_set_id)
+    except ValueError as exc:
+        return {"error": str(exc)}
+
+
+@mcp.tool()
+@_require_write_approval
+def apply_change_set(change_set_id: int, live: bool = False) -> dict:
+    """Áp dụng change set sau khi người thật duyệt. Mặc định dry-run; live=True fail-closed khi thiếu credential.
+    Approval gắn thêm change_set_id trong detail (ngoài fingerprint của gate)."""
+    from .change_sets import apply_change_set as _apply
+    db = _ws() / "07_ANALYTICS" / "data" / "analytics.sqlite"
+    try:
+        return _apply(db, change_set_id, live=live)
+    except ValueError as exc:
+        return {"error": str(exc)}
+
+
+@mcp.tool()
+def rollback_change_set(change_set_id: int) -> dict:
+    """Tạo change set đảo ngược cho bản đã áp dụng. Bản đảo ngược vẫn cần duyệt riêng trước khi apply."""
+    from .change_sets import rollback_change_set as _rollback
+    db = _ws() / "07_ANALYTICS" / "data" / "analytics.sqlite"
+    try:
+        return _rollback(db, change_set_id)
+    except ValueError as exc:
+        return {"error": str(exc)}
+
+
+@mcp.tool()
+def list_projects(projects_dir: str = "") -> dict:
+    """Portfolio nhiều dự án: liệt kê workspace con kèm dataset, quyết định mở/quá hạn và sức khỏe Knowledge Base từng dự án (read-only)."""
+    from .portfolio import list_projects as _list_projects
+    return _list_projects(projects_dir)
 
 
 @mcp.tool()
@@ -670,6 +754,7 @@ def draft_prd(feature_name: str = "", problem: str = "") -> dict:
 
 
 @mcp.tool()
+@_require_write_approval
 def log_insight(pain_point: str, source: str = "interview", segment: str = "",
                 feature_key: str = "", evidence_quote: str = "",
                 severity: int = 3) -> dict:
@@ -729,6 +814,7 @@ def feature_intelligence(days: int = 28) -> dict:
 
 
 @mcp.tool()
+@_require_write_approval
 def log_jtbd(situation: str, motivation: str, outcome: str, feature_key: str = "",
              workaround: str = "", evidence: str = "") -> dict:
     """Ghi nhận 1 Job-To-Be-Done có cấu trúc vào memory graph.
@@ -868,14 +954,15 @@ def agent_request_approval(action: str, detail: dict | None = None,
 
 @mcp.tool()
 def agent_resolve_approval(approval_id: int, approve: bool,
-                           note: str = "") -> dict:
-    """Human approve/reject approval request (approval_id từ agent_request_approval)."""
+                           note: str = "", resolved_by: str = "user") -> dict:
+    """Human approve/reject approval request (approval_id từ agent_request_approval).
+    resolved_by: danh tính người duyệt thật (mặc định 'user' cho tương thích cũ)."""
     from .agent_runtime import resolve_approval
     db = _ledger_db()
     if db is None:
         return {"error": "Chưa có data mart."}
     return resolve_approval(db, approval_id, approve=approve,
-                            resolved_by="user", note=note)
+                            resolved_by=resolved_by or "user", note=note)
 
 
 def _install_agent_tracing() -> None:

@@ -16,7 +16,7 @@ Skill này chuẩn hóa quy trình đánh giá và hành động định kỳ ch
 
 ## 2. NGUỒN DỮ LIỆU ĐẦU VÀO (SSOT)
 
-Trước khi phân loại URL, bắt buộc chạy hoặc trích xuất dữ liệu từ [gsc_growth.py](file:///Users/hienhv/HienHv/Klaus/product_os/src/product_os/gsc_growth.py):
+Trước khi phân loại URL, bắt buộc chạy hoặc trích xuất dữ liệu từ module `product_os.gsc_growth` (trong `src/product_os/` của package):
 - `find_seo_cannibalization`: Lấy danh sách từ khóa có từ 2 URL trở lên cùng nhận impressions/clicks.
 - `find_striking_distance`: Lấy danh sách từ khóa đang ở vị trí 4-20, impressions cao nhưng CTR thấp hơn kỳ vọng.
 - Dữ liệu hiệu suất URL theo kỳ (Clicks, Impressions, CTR, Position, và tỷ lệ chuyển đổi Web-to-App nếu có).

@@ -102,6 +102,58 @@ capabilities:
       - llm_allowed
       - gates
 
+  daily_check:
+    purpose: Vận hành đầu ngày xuyên kênh Web/Search + Ads (read-only BYOD) - spend/CPA kỳ này so kỳ trước, keyword tụt, quyết định quá hạn, approval chờ duyệt
+    entrypoint: scripts/daily_check.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+    sources:
+      - 07_ANALYTICS/data/analytics.sqlite
+    verification:
+      - Chỉ đọc Data Mart, không ghi vào tài khoản ads hay nền tảng ngoài
+      - Neo kỳ theo ngày dữ liệu mới nhất và ghi rõ reference_date
+
+  approvals:
+    purpose: Hàng đợi phê duyệt của người thật ngoài MCP (list/approve/reject) - kênh duyệt tách khỏi tầm tay của agent
+    entrypoint: scripts/approvals.py
+    read_only: false
+    requires_approval: false
+    external_write: false
+    sources:
+      - 07_ANALYTICS/data/analytics.sqlite (agent_approvals)
+    verification:
+      - resolved_by lấy từ --by do người chạy CLI khai, không mặc định
+      - Chỉ sửa trạng thái approval PENDING, không tự tạo approval mới
+
+  projects_list:
+    purpose: Portfolio nhiều dự án - liệt kê workspace con kèm dataset, quyết định mở và sức khỏe Knowledge Base từng dự án
+    entrypoint: scripts/projects.py
+    read_only: true
+    requires_approval: false
+    external_write: false
+    sources:
+      - config.yaml của từng workspace con
+      - 07_ANALYTICS/data/analytics.sqlite của từng workspace con (meta, decision_audit_trail)
+      - 00_HARNESS_CORE/knowledge_freshness.json của từng workspace con nếu có
+    verification:
+      - Chỉ đọc, không gộp dữ liệu giữa các dự án
+      - Dự án template được đánh dấu is_template thay vì hiểu nhầm là dự án thật
+      - Có projects.yaml thì dùng registry tenant gồm tenant, owner, members từng dự án
+
+  change_sets:
+    purpose: Mặt phẳng thực thi thay đổi ads - propose, preview, apply sau phê duyệt, rollback (dry-run mặc định, live fail-closed)
+    entrypoint: scripts/changes.py
+    read_only: false
+    requires_approval: true
+    external_write: false
+    sources:
+      - 07_ANALYTICS/data/analytics.sqlite (change_sets, agent_approvals)
+    verification:
+      - Apply bắt buộc approval APPROVED gắn change_set_id, duyệt bởi người thật ngoài MCP
+      - Chênh ngân sách quá 20% bị chặn theo safety contract
+      - Live apply thiếu credential thì từ chối và giữ nguyên trạng thái PROPOSED
+
   init_project:
     purpose: Intake tương tác, điền Project Manifest và cấu hình nguồn dữ liệu
     entrypoint: scripts/init_project.py

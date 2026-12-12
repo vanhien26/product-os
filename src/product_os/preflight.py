@@ -16,6 +16,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -28,6 +29,20 @@ import yaml
 PASS = "pass"
 WARN = "warn"
 FAIL = "fail"
+
+# Package code (mcp_server.py, cli.py) luôn nằm cạnh file này, bất kể ws là
+# kernel dir hay instance product-os/ đã materialize. ws/src/... không còn
+# là layout hợp lệ sau khi tách kernel/workspace.
+PKG_DIR = Path(__file__).resolve().parent
+KERNEL_ROOT_INDEX = PKG_DIR / "kernel" / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md"
+
+
+def _repo_root(pkg_dir: Path = PKG_DIR) -> Path | None:
+    """Repo root trong dev checkout (src/product_os -> repo). None khi cài
+    site-packages."""
+    if pkg_dir.parent.name == "src" and (pkg_dir.parent.parent / "pyproject.toml").is_file():
+        return pkg_dir.parent.parent
+    return None
 
 TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
 
@@ -137,7 +152,7 @@ def _check_context(ws: Path, cfg_raw: str) -> dict[str, Any]:
     )
 
 
-def _check_dataset(info: dict[str, Any]) -> dict[str, Any]:
+def _check_dataset(info: dict[str, Any], allow_stale: bool = False) -> dict[str, Any]:
     if not info["exists"]:
         return _gate(
             "dataset",
@@ -176,21 +191,45 @@ def _check_dataset(info: dict[str, Any]) -> dict[str, Any]:
         )
     last = _parse_dt(info.get("last_ingest_at"))
     if not last:
+        details = {"dataset_mode": mode, "last_ingest_at": None}
+        if allow_stale:
+            details["stale_override"] = True
+            return _gate(
+                "dataset",
+                WARN,
+                "Dataset real nhưng thiếu mốc last_ingest_at "
+                "(override --allow-stale: cấm kết luận kỳ hiện tại)",
+                "Ghi nhận override vào báo cáo; chạy product-os ingest lại để ghi mốc thời gian",
+                details=details,
+            )
         return _gate(
             "dataset",
             WARN,
             "Dataset real nhưng thiếu mốc last_ingest_at",
-            "Chạy product-os ingest lại để ghi mốc thời gian",
-            details={"dataset_mode": mode, "last_ingest_at": None},
+            "Chạy product-os ingest lại để ghi mốc thời gian, hoặc --allow-stale nếu chấp nhận rủi ro",
+            blocks_analysis=True,
+            details=details,
         )
     age = (datetime.now(timezone.utc) - last).days
     if age > 7:
+        details = {"dataset_mode": mode, "age_days": age, "last_ingest_at": info.get("last_ingest_at")}
+        if allow_stale:
+            details["stale_override"] = True
+            return _gate(
+                "dataset",
+                WARN,
+                f"Dữ liệu thật nhưng lần ingest gần nhất cách đây {age} ngày "
+                "(override --allow-stale: cấm kết luận kỳ hiện tại)",
+                "Ghi nhận override vào báo cáo; chạy product-os ingest khi có thể",
+                details=details,
+            )
         return _gate(
             "dataset",
             WARN,
             f"Dữ liệu thật nhưng lần ingest gần nhất cách đây {age} ngày",
-            "Chạy product-os ingest trước khi kết luận",
-            details={"dataset_mode": mode, "age_days": age, "last_ingest_at": info.get("last_ingest_at")},
+            "Chạy product-os ingest trước khi kết luận, hoặc --allow-stale nếu chấp nhận rủi ro",
+            blocks_analysis=True,
+            details=details,
         )
     return _gate(
         "dataset",
@@ -211,15 +250,32 @@ def _check_mcp() -> dict[str, Any]:
     )
 
 
+def _cli_candidates(ws: Path) -> list[Path]:
+    candidates = [ws / ".venv" / "bin" / "product-os"]
+    repo = _repo_root()
+    if repo is not None:
+        candidates.append(repo / ".venv" / "bin" / "product-os")
+    return candidates
+
+
 def _check_cli(ws: Path) -> dict[str, Any]:
-    local = ws / ".venv" / "bin" / "product-os"
-    found = str(local) if local.is_file() else shutil.which("product-os")
+    for local in _cli_candidates(ws):
+        if local.is_file():
+            return _gate("cli", PASS, "product-os CLI sẵn sàng", details={"path": str(local)})
+    found = shutil.which("product-os")
     if found:
         return _gate("cli", PASS, "product-os CLI sẵn sàng", details={"path": found})
+    if importlib.util.find_spec("product_os") is not None:
+        return _gate(
+            "cli",
+            PASS,
+            "Package product_os import được (chạy qua python -m product_os.cli)",
+            details={"mode": "importable"},
+        )
     return _gate(
         "cli",
         WARN,
-        "Chưa có product-os CLI trong .venv hoặc PATH",
+        "Chưa có product-os CLI trong .venv, PATH hoặc package import được",
         "Chạy product-os setup để cài editable package",
     )
 
@@ -471,8 +527,15 @@ def _cli_commands(path: Path) -> list[str]:
     return []
 
 
-def _check_docs(ws: Path) -> dict[str, Any]:
-    index_path = ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md"
+def _check_docs(ws: Path, pkg_dir: Path | None = None) -> dict[str, Any]:
+    pkg = pkg_dir or PKG_DIR
+    # Index SSOT: ưu tiên bản workspace (instance đọc bản này), fallback kernel
+    # canonical trong package (self-host/dev hoặc workspace thiếu file).
+    index_candidates = [
+        ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md",
+        KERNEL_ROOT_INDEX,
+    ]
+    index_path = next((p for p in index_candidates if p.is_file()), index_candidates[0])
     if not index_path.is_file():
         return _gate(
             "docs",
@@ -481,38 +544,94 @@ def _check_docs(ws: Path) -> dict[str, Any]:
             "Khôi phục bảng định tuyến",
         )
     index = index_path.read_text(encoding="utf-8")
-    tools = _mcp_tool_names(ws / "src" / "product_os" / "mcp_server.py")
-    commands = _cli_commands(ws / "src" / "product_os" / "cli.py")
+    # Inventory đếm từ source package thật (mcp_server.py/cli.py nằm cạnh
+    # preflight.py), KHÔNG phải ws/src/... - layout đó không còn tồn tại sau
+    # khi tách kernel/workspace và là nguyên nhân gate false-pass trước đây.
+    tools = _mcp_tool_names(pkg / "mcp_server.py")
+    commands = _cli_commands(pkg / "cli.py")
     # Khớp chính xác trong backtick để tránh "init" khớp nhầm "init_db".
     missing_tools = [name for name in tools if f"`{name}`" not in index]
     missing_commands = [name for name in commands if f"`product-os {name}`" not in index]
-    readme = ws / "README.md"
-    readme_count: int | None = None
-    if readme.is_file():
+    # Bắt chiều thừa: token trong ô đầu của bảng MCP/CLI mà code không còn.
+    # Chỉ đọc ô đầu của mỗi dòng bảng để cột mô tả (có backtick tham số)
+    # không tạo dương tính giả.
+    def _first_cell_tokens(section: str, pattern: str) -> set[str]:
+        found: set[str] = set()
+        for line in section.splitlines():
+            cells = line.split("|")
+            if len(cells) < 3:
+                continue
+            found.update(re.findall(pattern, cells[1]))
+        return found
+
+    mcp_section_match = re.search(
+        r"##\s*MCP tools.*?(?=\n##\s*CLI commands|\Z)", index, re.S
+    )
+    cli_section_match = re.search(r"##\s*CLI commands.*?(?=\n##\s|\Z)", index, re.S)
+    indexed_tools = (
+        _first_cell_tokens(mcp_section_match.group(0), r"`([a-z_][a-z0-9_]*)`")
+        if mcp_section_match else set()
+    )
+    indexed_commands = (
+        _first_cell_tokens(cli_section_match.group(0), r"product-os\s+([a-z0-9-]+)")
+        if cli_section_match else set()
+    )
+    extra_tools = sorted(indexed_tools - set(tools))
+    extra_commands = sorted(indexed_commands - set(commands))
+    # README: kiểm mọi bản tìm thấy (workspace + repo root dev checkout).
+    readme_counts: dict[str, int] = {}
+    readme_candidates = [ws / "README.md"]
+    repo = _repo_root(pkg)
+    if repo is not None:
+        readme_candidates.append(repo / "README.md")
+    for readme in readme_candidates:
+        if not readme.is_file():
+            continue
         match = re.search(r"(\d+)\s+MCP tools", readme.read_text(encoding="utf-8"))
         if match:
-            readme_count = int(match.group(1))
+            readme_counts[str(readme)] = int(match.group(1))
+    # Heading count trong index ("## MCP tools (38)") phải khớp inventory
+    # thực tế - subset check bỏ sót tool thừa và số liệu header sai.
+    heading_tools = re.search(r"##\s*MCP tools\s*\((\d+)\)", index)
+    heading_commands = re.search(r"##\s*CLI commands\s*\((\d+)\)", index)
+    heading_mismatch = []
+    if heading_tools and int(heading_tools.group(1)) != len(tools):
+        heading_mismatch.append(f"MCP tools ({heading_tools.group(1)}!={len(tools)})")
+    if heading_commands and int(heading_commands.group(1)) != len(commands):
+        heading_mismatch.append(f"CLI commands ({heading_commands.group(1)}!={len(commands)})")
+    mismatched = {p: c for p, c in readme_counts.items() if c != len(tools)}
     details = {
         "mcp_tools": len(tools),
         "cli_commands": len(commands),
         "missing_tools": missing_tools,
         "missing_commands": missing_commands,
-        "readme_mcp_count": readme_count,
+        "extra_tools": extra_tools,
+        "extra_commands": extra_commands,
+        "heading_mismatch": heading_mismatch,
+        "readme_mcp_counts": readme_counts,
+        "index_path": str(index_path),
     }
+    doc_errors = []
     if missing_tools or missing_commands:
+        doc_errors.append(
+            f"FAST_ROUTING thiếu {len(missing_tools)} MCP tool và {len(missing_commands)} CLI command"
+        )
+    if heading_mismatch:
+        doc_errors.append("Heading count lệch: " + ", ".join(heading_mismatch))
+    if extra_tools or extra_commands:
+        doc_errors.append(
+            f"FAST_ROUTING thừa {len(extra_tools)} MCP tool và "
+            f"{len(extra_commands)} CLI command không còn trong code"
+        )
+    if mismatched:
+        desc = ", ".join(f"{Path(p).name}={c}" for p, c in mismatched.items())
+        doc_errors.append(f"README ghi {desc} MCP tools nhưng code có {len(tools)}")
+    if doc_errors:
         return _gate(
             "docs",
             FAIL,
-            f"FAST_ROUTING thiếu {len(missing_tools)} MCP tool và {len(missing_commands)} CLI command",
-            "Bổ sung vào 00_HARNESS_CORE/FAST_ROUTING_INDEX.md",
-            details=details,
-        )
-    if readme_count is not None and readme_count != len(tools):
-        return _gate(
-            "docs",
-            WARN,
-            f"README ghi {readme_count} MCP tools nhưng code có {len(tools)}",
-            "Cập nhật README theo inventory thực tế",
+            "; ".join(doc_errors),
+            "Đồng bộ FAST_ROUTING_INDEX.md và README theo inventory thực tế",
             details=details,
         )
     return _gate("docs", PASS, "Routing index phủ đủ MCP tools và CLI commands", details=details)
@@ -549,14 +668,22 @@ def _check_skills(ws: Path) -> dict[str, Any]:
     return _gate("skills", PASS, f"{len(skills)} skill có frontmatter hợp lệ")
 
 
-def build_preflight(ws: Path) -> dict[str, Any]:
-    """Chạy toàn bộ gate và trả về trạng thái cho agent."""
+def build_preflight(ws: Path, allow_stale: bool = False) -> dict[str, Any]:
+    """Chạy toàn bộ gate và trả về trạng thái cho agent.
+
+    allow_stale: override cho dataset cũ (>7 ngày). Nguồn override:
+    tham số trực tiếp, env PRODUCT_OS_ALLOW_STALE=1, hoặc flag
+    --allow-stale của agent_check. Override chỉ hạ WARN xuống có ghi
+    nhận, KHÔNG mở lại blocks_analysis.
+    """
     ws = ws.resolve()
+    if not allow_stale:
+        allow_stale = os.environ.get("PRODUCT_OS_ALLOW_STALE", "").strip() in ("1", "true", "yes")
     cfg_path = ws / "config.yaml"
     cfg_raw = cfg_path.read_text(encoding="utf-8") if cfg_path.is_file() else ""
     gates = [
         _check_context(ws, cfg_raw),
-        _check_dataset(_dataset_info(ws)),
+        _check_dataset(_dataset_info(ws), allow_stale=allow_stale),
         _check_mcp(),
         _check_cli(ws),
         _check_routing(ws),
@@ -580,8 +707,12 @@ def build_preflight(ws: Path) -> dict[str, Any]:
         gate["status"] != PASS and gate["blocks_llm"] for gate in gates
     )
     llm_allowed = ready and routing["status"] == PASS and not llm_blocked
-    mcp_ready = all(
-        gate["status"] == PASS for gate in gates if gate["name"] in ("mcp", "cli")
+    # mcp_ready = MCP package + server module import được. CLI là tín hiệu
+    # riêng (gate 'cli'), không được kéo mcp_ready xuống false khi CLI chỉ
+    # thiếu entry point nhưng package vẫn chạy được qua python -m.
+    mcp_ready = (
+        next(gate for gate in gates if gate["name"] == "mcp")["status"] == PASS
+        and importlib.util.find_spec("product_os.mcp_server") is not None
     )
     blocking_reasons = [
         f"{gate['name']}: {gate['message']}"
@@ -605,6 +736,7 @@ def build_preflight(ws: Path) -> dict[str, Any]:
         "workspace": str(ws),
         "ready": ready,
         "analysis_allowed": analysis_allowed,
+        "allow_stale": allow_stale,
         "llm_allowed": llm_allowed,
         "mcp_ready": mcp_ready,
         "counts": counts,

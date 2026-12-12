@@ -14,8 +14,9 @@ Codebase này là Product OS Template: nguồn tri thức, công cụ phân tíc
 6. Kiểm tra trạng thái worktree trước mọi thao tác ghi.
 7. Chạy đúng runtime `./.venv/bin/python` khi gọi Python.
 8. Phân biệt rõ dữ kiện, suy luận và đề xuất.
-9. Với thao tác ghi hoặc đồng bộ bên ngoài, phải preview phạm vi và xin xác nhận trước khi thực thi.
-10. Sau khi thực thi, kiểm tra đầu ra, đối soát số liệu và ghi audit trail nếu capability yêu cầu.
+9. Với thao tác ghi hoặc đồng bộ bên ngoài, phải preview phạm vi và xin xác nhận trước khi thực thi. MCP write tool (xem `AGENT_MCP_TOOLS.yaml`) bị chặn fail-closed cho tới khi có approval APPROVED khớp fingerprint args; người duyệt phải là người thật ngoài agent, không tự duyệt thay.
+10. Dataset real quá 7 ngày kể từ lần ingest gần nhất, hoặc thiếu mốc ingest, mặc định chặn phân tích (`analysis_allowed=false`). Chỉ override bằng `--allow-stale` hoặc env `PRODUCT_OS_ALLOW_STALE=1` khi chấp nhận rủi ro, phải ghi rõ trong báo cáo là cấm kết luận kỳ hiện tại; CLI ghi dòng audit vào `reports/agent_preflight_audit.jsonl`.
+11. Sau khi thực thi, kiểm tra đầu ra, đối soát số liệu và ghi audit trail nếu capability yêu cầu.
 
 ## Quy tắc không được vi phạm
 

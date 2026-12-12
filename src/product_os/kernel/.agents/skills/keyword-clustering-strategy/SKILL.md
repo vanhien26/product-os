@@ -128,9 +128,12 @@ Phân loại từ khóa vào 4 góc phần tư:
 ## 4. HƯỚNG DẪN THỰC THI BẰNG SCRIPT CÔNG CỤ (AUTOMATION SCRIPTS)
 
 ### 4.1. Phân tích Cục bộ một File Từ khóa (Single File Intake)
-Khi cần trích xuất và xử lý nhanh bất kỳ file từ khóa CSV nào, sử dụng engine:
+Khi cần trích xuất và xử lý nhanh bất kỳ file từ khóa CSV nào, sử dụng engine trong `scripts/` của chính skill này. Đường dẫn tùy layout:
+- Workspace instance: `.agents/skills/keyword-clustering-strategy/scripts/keyword_cluster_engine.py`
+- Template repo: `src/product_os/kernel/.agents/skills/keyword-clustering-strategy/scripts/keyword_cluster_engine.py`
+
 ```bash
-./.venv/bin/python src/product_os/kernel/.agents/skills/keyword-clustering-strategy/scripts/keyword_cluster_engine.py "<duong_dan_file_tu_khoa>.csv"
+./.venv/bin/python <duong_dan_skill>/scripts/keyword_cluster_engine.py "<duong_dan_file_tu_khoa>.csv"
 ```
 Kết quả trả về tự động bóc tách:
 - Tổng số lượng từ khóa và tổng Search Volume toàn bộ tệp.
@@ -142,8 +145,9 @@ Toàn bộ tri thức ngành (sector hub map, archetype, factsheet, từ điển
 
 ```bash
 # Copy profile mẫu rồi chỉnh theo ngành của bạn
-cp src/product_os/kernel/.agents/skills/keyword-clustering-strategy/scripts/domain_profile.example.json \
-   src/product_os/kernel/.agents/skills/keyword-clustering-strategy/scripts/domain_profile.json
+# (cùng thư mục scripts/ với keyword_cluster_engine.py)
+cp <duong_dan_skill>/scripts/domain_profile.example.json \
+   <duong_dan_skill>/scripts/domain_profile.json
 ```
 
 Hoặc trỏ biến môi trường `PRODUCT_OS_DOMAIN_PROFILE=/path/to/profile.json`. Chi tiết cấu trúc từng key xem [`references/KEYWORD_CLUSTERING_OPTIMIZATION_SPEC.md`](references/KEYWORD_CLUSTERING_OPTIMIZATION_SPEC.md).

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """check_contracts.py - Kiểm tra tính toàn vẹn của agent contracts.
 
-4 nhóm check (exit 1 nếu có FAIL):
+6 nhóm check (exit 1 nếu có FAIL):
 
 1. PENDING ROUTES: route trong model_routing.yaml có eval_status hợp lệ;
    route 'passed' phải có scorecard evidence (dùng eval_gate.validate);
@@ -15,8 +15,11 @@
    script mutating (ghi DB quyết định, gọi external, quản lý secret) phải
    requires_approval=true; safety contract phải có mutating_actions.
 
-4. EVAL SET: 07_ANALYTICS/eval/contract_tasks.yaml >= 10 task, mỗi
+5. EVAL SET: 07_ANALYTICS/eval/contract_tasks.yaml >= 10 task, mỗi
    expected target resolve được (capability/script/cli/skill/file).
+
+6. MCP TOOL REGISTRY: AGENT_MCP_TOOLS.yaml phủ exact set @mcp.tool() trong
+   mcp_server.py; requires_approval=true phải có decorator enforcement.
 
 Usage:
     ./.venv/bin/python scripts/check_contracts.py [--json]
@@ -39,11 +42,21 @@ for _p in repo_src_candidates():
 CAPS_PATH = ROOT / "00_HARNESS_CORE" / "AGENT_CAPABILITIES.yaml"
 SAFETY_PATH = ROOT / "00_HARNESS_CORE" / "AGENT_SAFETY_CONTRACT.yaml"
 ROUTING_PATH = ROOT / "00_HARNESS_CORE" / "model_routing.yaml"
+MCP_TOOLS_PATH = ROOT / "00_HARNESS_CORE" / "AGENT_MCP_TOOLS.yaml"
 GOLDEN_PATH = ROOT / "07_ANALYTICS" / "eval" / "golden_tasks.yaml"
 SCORECARD_PATH = ROOT / "07_ANALYTICS" / "eval" / "scorecard.yaml"
 CONTRACT_TASKS_PATH = ROOT / "07_ANALYTICS" / "eval" / "contract_tasks.yaml"
 ROUTING_INDEX_PATH = ROOT / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md"
-CLI_PATH = Path(__file__).resolve().parents[2] / "cli.py"
+# Package dir: ưu tiên import product_os (đúng ở cả kernel layout
+# src/product_os/kernel/scripts/ lẫn instance materialized product-os/scripts/).
+# Fallback parents[2] cho trường hợp import thất bại.
+try:
+    import product_os as _pkg
+    PKG_DIR = Path(_pkg.__file__).resolve().parent
+except Exception:
+    PKG_DIR = Path(__file__).resolve().parents[2]
+CLI_PATH = PKG_DIR / "cli.py"
+MCP_SERVER_PATH = PKG_DIR / "mcp_server.py"
 LLM_CLIENT_PATH = ROOT / "scripts" / "llm_client.py"
 
 # Script được phép tồn tại mà không cần capability entry (hạ tầng, không phải
@@ -244,6 +257,95 @@ def check_eval_contract_tasks() -> tuple[list, list]:
     return errors, warnings
 
 
+def _mcp_tool_functions(path: Path) -> dict[str, bool]:
+    """AST scan mcp_server.py -> {tool_name: có _require_write_approval decorator}.
+
+    Tái dùng logic nhận diện @mcp.tool() của preflight để một nguồn truth.
+    """
+    import ast
+    try:
+        from product_os.preflight import _mcp_tool_names  # noqa: F401 - cùng logic
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ImportError):
+        return {}
+    out: dict[str, bool] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        is_tool = False
+        gated = False
+        for dec in node.decorator_list:
+            target = dec.func if isinstance(dec, ast.Call) else dec
+            if isinstance(target, ast.Attribute) and target.attr == "tool":
+                is_tool = True
+            elif isinstance(target, ast.Name) and target.id == "_require_write_approval":
+                gated = True
+        if is_tool:
+            out[node.name] = gated
+    return out
+
+
+def check_mcp_tools_registry() -> tuple[list, list]:
+    """AGENT_MCP_TOOLS.yaml phải phủ exact set MCP tool trong code.
+
+    - Mọi @mcp.tool() phải có entry (tier + requires_approval).
+    - Mọi entry phải tồn tại trong code (không thừa).
+    - requires_approval=true bắt buộc function có decorator
+      _require_write_approval, nếu không approval chỉ là lời nói.
+    """
+    errors, warnings = [], []
+    registry = load_yaml(MCP_TOOLS_PATH).get("tools") or {}
+    if not registry:
+        errors.append("AGENT_MCP_TOOLS.yaml thiếu/không có tools")
+        return errors, warnings
+    if not MCP_SERVER_PATH.is_file():
+        errors.append("Thiếu src/product_os/mcp_server.py")
+        return errors, warnings
+
+    code_tools = _mcp_tool_functions(MCP_SERVER_PATH)
+    if not code_tools:
+        errors.append("Không parse được MCP tool nào từ mcp_server.py")
+        return errors, warnings
+
+    valid_tiers = {"read", "write", "external"}
+    for name, cfg in registry.items():
+        if name not in code_tools:
+            errors.append(f"Registry có tool không tồn tại trong code: {name}")
+            continue
+        tier = str((cfg or {}).get("tier") or "")
+        if tier not in valid_tiers:
+            errors.append(f"{name}: tier '{tier}' không hợp lệ (read|write|external)")
+        if (cfg or {}).get("requires_approval") and not code_tools[name]:
+            errors.append(
+                f"{name}: requires_approval=true nhưng thiếu decorator "
+                "_require_write_approval trong mcp_server.py"
+            )
+    for name in code_tools:
+        if name not in registry:
+            errors.append(f"MCP tool chưa có entry trong AGENT_MCP_TOOLS.yaml: {name}")
+
+    # Heading count trong FAST_ROUTING_INDEX phải khớp inventory thực tế
+    # (subset check trong preflight bỏ sót tool thừa và số header sai).
+    if ROUTING_INDEX_PATH.is_file():
+        index_text = ROUTING_INDEX_PATH.read_text(encoding="utf-8")
+        cli_src = CLI_PATH.read_text(encoding="utf-8") if CLI_PATH.is_file() else ""
+        m = re.search(r"DISPATCH\s*=\s*\{(.*?)\n\}", cli_src, re.S)
+        cli_count = len(set(re.findall(r'"([\w-]+)"\s*:', m.group(1)))) if m else 0
+        for label, actual in (("MCP tools", len(code_tools)), ("CLI commands", cli_count)):
+            hm = re.search(rf"##\s*{re.escape(label)}\s*\((\d+)\)", index_text)
+            if hm and int(hm.group(1)) != actual:
+                errors.append(
+                    f"FAST_ROUTING_INDEX heading '{label} ({hm.group(1)})' "
+                    f"lệch inventory thực tế ({actual})"
+                )
+
+    gated = sum(1 for cfg in registry.values() if (cfg or {}).get("requires_approval"))
+    warnings.append(
+        f"mcp registry: {len(code_tools)} tool, {gated} tool yêu cầu approval"
+    )
+    return errors, warnings
+
+
 def _is_gitignored(path: str) -> bool:
     """True nếu path khớp .gitignore (output generated, không tính broken link).
     Match cả path đầy đủ lẫn basename (routing index hay ghi tên file trần)."""
@@ -311,6 +413,7 @@ def main() -> int:
         "approval_rights": check_approval_rights,
         "contract_eval": check_eval_contract_tasks,
         "routing_index": check_routing_index,
+        "mcp_tools_registry": check_mcp_tools_registry,
     }
     report = {"checks": {}, "errors": [], "warnings": []}
     for name, fn in checks.items():

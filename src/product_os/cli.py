@@ -176,6 +176,16 @@ def cmd_dashboard(root: str, rest: list) -> int:
     return run_script(ws, "scripts/build_dashboard.py", rest) if ws else 1
 
 
+def cmd_projects(root: str, rest: list) -> int:
+    """Liệt kê portfolio: không cần workspace hiện tại, thư mục gốc chứa các dự án con."""
+    script = KERNEL_ROOT / "scripts" / "projects.py"
+    if not script.is_file():
+        print(f"[!] Không thấy script: {script}")
+        return 1
+    cwd = Path(root).expanduser().resolve() if root else Path.cwd()
+    return subprocess.call([sys.executable, str(script), *rest], cwd=cwd)
+
+
 def cmd_passthrough(root: str, script_rel: str, rest: list) -> int:
     ws = ws_or_fail(root)
     return run_script(ws, script_rel, rest) if ws else 1
@@ -278,6 +288,10 @@ DISPATCH = {
     "secrets": lambda root, rest: cmd_passthrough(root, "scripts/lib/secrets_vault.py", rest),
     "context": cmd_context,
     "agent-check": lambda root, rest: cmd_passthrough(root, "scripts/agent_check.py", rest),
+    "daily-check": lambda root, rest: cmd_passthrough(root, "scripts/daily_check.py", rest),
+    "approvals": lambda root, rest: cmd_passthrough(root, "scripts/approvals.py", rest),
+    "projects": cmd_projects,
+    "changes": lambda root, rest: cmd_passthrough(root, "scripts/changes.py", rest),
     "eval-routes": lambda root, rest: cmd_passthrough(root, "scripts/eval_routes.py", rest),
     "mcp": lambda root, rest: cmd_mcp(root, rest),
     "notify-indexnow": cmd_notify_indexnow,
@@ -310,6 +324,10 @@ USAGE = """product-os - Product OS CLI
   secrets <set|list|delete> [key]              Quản lý vault mã hóa credentials
   context                                      In JSON ngữ cảnh khởi động gọn cho Agent
   agent-check [--json|--report|--strict]       Preflight các cổng trước khi phân tích
+  daily-check [--days N] [--json]              Vận hành đầu ngày: Web/Search + Ads + quyết định + approval (read-only)
+  approvals list|approve|reject ...            Hàng đợi phê duyệt của người thật (ngoài MCP của agent)
+  projects [--dir DIR] [--json]                Portfolio nhiều dự án: dataset, quyết định, Knowledge Base từng dự án
+  changes propose|list|preview|apply|rollback  Mặt phẳng thực thi thay đổi ads có duyệt và rollback (dry-run mặc định)
   eval-routes [--check|--json]                 Kiểm tra golden set và scorecard route LLM
   mcp                                          Chạy MCP server (stdio) - agent "Product OS"
   ui [--port 8765] [--no-open]                 Mở Local Web UI tương tác (Memory, Insights, Decisions)

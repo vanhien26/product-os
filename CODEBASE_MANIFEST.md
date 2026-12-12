@@ -78,12 +78,12 @@ product_os/
 │   ├── agent_check.py        # Preflight 11 cổng trước khi phân tích hoặc gọi LLM
 │   ├── eval_routes.py        # Kiểm tra golden set + scorecard trước khi promote route LLM
 │   ├── check_contracts.py    # Kiểm tra capability, approval, eval set, routing index
-│   ├── verify.sh             # Smoke test toàn bộ kernel (21 checks, non-destructive)
+│   ├── verify.sh             # Smoke test toàn bộ kernel (22 checks, non-destructive)
 │   └── lib/ab_test_evaluator.py     # Z-test 2 tỷ lệ, zero-dependency
 │
 ├── src/product_os/           # KERNEL - Python package (CLI + MCP + preflight)
-│   ├── cli.py                # 24 CLI command, dispatch + workspace resolve
-│   ├── mcp_server.py         # 16 MCP tool (stdio)
+│   ├── cli.py                # 31 CLI command, dispatch + workspace resolve
+│   ├── mcp_server.py         # 44 MCP tool (stdio), write tool qua approval gate
 │   ├── preflight.py          # 11 cổng quyết định analysis_allowed / llm_allowed
 │   ├── eval_gate.py          # Golden set + scorecard validation dùng chung
 │   └── workspace.py          # Workspace discovery + session context
@@ -130,6 +130,6 @@ product_os/
 | Quyết định phải có outcome | `src/product_os/kernel/scripts/track_decisions.py` (closed-loop audit) |
 | Tri thức không stale/mâu thuẫn | `check_knowledge_freshness.py` + `check_knowledge_conflicts.py` |
 | Từ vựng & dấu gạch chuẩn | `src/product_os/kernel/scripts/guard_vocabulary.py --staged` |
-| Agent không vượt quyền | `AGENT_SAFETY_CONTRACT.yaml` + `AGENT_CAPABILITIES.yaml` |
-| Kernel không regression | `./src/product_os/kernel/scripts/verify.sh` - smoke test 21 checks sau mỗi thay đổi |
+| Agent không vượt quyền | `AGENT_SAFETY_CONTRACT.yaml` + `AGENT_CAPABILITIES.yaml` + `AGENT_MCP_TOOLS.yaml` (approval gate cho write tool) |
+| Kernel không regression | `./src/product_os/kernel/scripts/verify.sh` - smoke test 22 checks sau mỗi thay đổi |
 | Agent không phân tích khi cổng đỏ | `product-os agent-check` + `agent_preflight` qua MCP |

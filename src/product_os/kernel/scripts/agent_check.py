@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import sys as _s; _s.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -33,6 +34,36 @@ from product_os.workspace import find_workspace  # noqa: E402
 
 def _yes(value: bool) -> str:
     return "yes" if value else "no"
+
+
+def _audit_stale_override(ws: Path, result: dict, enabled: bool) -> None:
+    """Ghi audit khi --allow-stale thực sự override một dataset cũ.
+
+    Gate giữ read-only; việc ghi audit nằm ở tầng script. Mỗi dòng JSONL gồm
+    timestamp, workspace, tuổi dữ liệu - đủ để truy vết ai đã phân tích trên
+    dữ liệu stale.
+    """
+    if not enabled:
+        return
+    dataset = next((g for g in result.get("gates", []) if g["name"] == "dataset"), {})
+    details = dataset.get("details") or {}
+    if not details.get("stale_override"):
+        return
+    try:
+        audit_dir = ws / "reports"
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        record = {
+            "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "event": "preflight_stale_override",
+            "workspace": str(ws),
+            "dataset_mode": details.get("dataset_mode"),
+            "age_days": details.get("age_days"),
+            "last_ingest_at": details.get("last_ingest_at"),
+        }
+        with (audit_dir / "agent_preflight_audit.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError:
+        pass  # audit là best-effort, không được làm hỏng preflight
 
 
 def render(result: dict) -> str:
@@ -66,6 +97,8 @@ def main() -> int:
     parser.add_argument("--json", action="store_true", help="Chỉ in JSON")
     parser.add_argument("--report", action="store_true", help="Luôn exit 0, dùng cho verify")
     parser.add_argument("--strict", action="store_true", help="Exit 1 nếu có bất kỳ gate warn/fail")
+    parser.add_argument("--allow-stale", action="store_true",
+                        help="Cho phép phân tích trên dataset >7 ngày (ghi audit log)")
     args = parser.parse_args()
 
     ws = find_workspace(args.root)
@@ -73,7 +106,9 @@ def main() -> int:
         print("[!] Không tìm thấy Product OS workspace. Set PRODUCT_OS_ROOT hoặc --root.")
         return 2
 
-    result = build_preflight(ws)
+    result = build_preflight(ws, allow_stale=args.allow_stale)
+    # Audit kích hoạt khi override thực sự bật, kể cả qua env PRODUCT_OS_ALLOW_STALE
+    _audit_stale_override(ws, result, enabled=bool(result.get("allow_stale")))
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:

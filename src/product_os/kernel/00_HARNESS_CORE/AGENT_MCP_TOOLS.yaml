@@ -1,0 +1,145 @@
+version: 1
+# Registry toàn bộ MCP tool expose bởi product_os.mcp_server.
+# check_contracts.py đối chiếu exact set với AST của mcp_server.py:
+# tool mới thiếu entry hoặc entry thừa đều làm contract FAIL.
+#
+# tier:
+#   read     - chỉ đọc Data Mart / file, không side-effect
+#   write    - ghi vào Data Mart / memory / ledger
+#   external - side-effect ra hệ thống ngoài (đã có guard riêng)
+#
+# requires_approval: tool write bị chặn cho tới khi có approval APPROVED
+# khớp fingerprint args trong agent_approvals (xem agent_runtime).
+tools:
+  product_os_status:
+    tier: read
+    requires_approval: false
+  check_dataset:
+    tier: read
+    requires_approval: false
+  query_funnel:
+    tier: read
+    requires_approval: false
+  query_funnel_summary:
+    tier: read
+    requires_approval: false
+  query_search:
+    tier: read
+    requires_approval: false
+  query_commerce:
+    tier: read
+    requires_approval: false
+  query_ads:
+    tier: read
+    requires_approval: false
+  check_ads_action_guard:
+    tier: external
+    requires_approval: false
+  analyze_paid_organic_overlap:
+    tier: read
+    requires_approval: false
+  check_search_updates:
+    tier: read
+    requires_approval: false
+  find_seo_cannibalization:
+    tier: read
+    requires_approval: false
+  find_striking_distance:
+    tier: read
+    requires_approval: false
+  find_content_decay:
+    tier: read
+    requires_approval: false
+  generate_content_brief:
+    tier: read
+    requires_approval: false
+  list_decisions:
+    tier: read
+    requires_approval: false
+  log_decision:
+    tier: write
+    requires_approval: true
+  get_project_profile:
+    tier: read
+    requires_approval: false
+  search_knowledge:
+    tier: read
+    requires_approval: false
+  query_index_coverage:
+    tier: read
+    requires_approval: false
+  get_web_health_summary:
+    tier: read
+    requires_approval: false
+  agent_preflight:
+    tier: read
+    requires_approval: false
+  daily_ops_check:
+    tier: read
+    requires_approval: false
+  list_projects:
+    tier: read
+    requires_approval: false
+  propose_change_set:
+    tier: write
+    requires_approval: false
+  preview_change_set:
+    tier: read
+    requires_approval: false
+  apply_change_set:
+    tier: write
+    requires_approval: true
+  rollback_change_set:
+    tier: write
+    requires_approval: false
+  get_session_context:
+    tier: read
+    requires_approval: false
+  audit_seo:
+    tier: read
+    requires_approval: false
+  check_funnel:
+    tier: read
+    requires_approval: false
+  draft_prd:
+    tier: read
+    requires_approval: false
+  log_insight:
+    tier: write
+    requires_approval: true
+  recall_memory:
+    tier: read
+    requires_approval: false
+  feature_intelligence:
+    tier: read
+    requires_approval: false
+  log_jtbd:
+    tier: write
+    requires_approval: true
+  generate_prd_brief:
+    tier: read
+    requires_approval: false
+  recommend_initiatives:
+    tier: read
+    requires_approval: false
+  evaluate_ab_test:
+    tier: read
+    requires_approval: false
+  agent_run_start:
+    tier: write
+    requires_approval: false
+  agent_run_finish:
+    tier: write
+    requires_approval: false
+  agent_run_status:
+    tier: read
+    requires_approval: false
+  agent_run_resume:
+    tier: read
+    requires_approval: false
+  agent_request_approval:
+    tier: write
+    requires_approval: false
+  agent_resolve_approval:
+    tier: write
+    requires_approval: false

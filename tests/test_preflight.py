@@ -70,21 +70,31 @@ class TestDatasetGate(unittest.TestCase):
             gate = preflight._check_dataset(preflight._dataset_info(ws))
             self.assertEqual(gate["status"], preflight.PASS)
 
-    def test_real_stale_dataset_warns_without_blocking(self):
+    def test_real_stale_dataset_blocks_analysis(self):
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
             make_db(ws, "real", "2020-01-01T00:00:00+00:00")
             gate = preflight._check_dataset(preflight._dataset_info(ws))
             self.assertEqual(gate["status"], preflight.WARN)
-            self.assertFalse(gate["blocks_analysis"])
+            self.assertTrue(gate["blocks_analysis"])
 
-    def test_real_dataset_without_last_ingest_warns(self):
+    def test_real_stale_dataset_override_unblocks_with_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            make_db(ws, "real", "2020-01-01T00:00:00+00:00")
+            gate = preflight._check_dataset(preflight._dataset_info(ws), allow_stale=True)
+            self.assertEqual(gate["status"], preflight.WARN)
+            self.assertFalse(gate["blocks_analysis"])
+            self.assertTrue(gate["details"]["stale_override"])
+
+    def test_real_dataset_without_last_ingest_warns_and_blocks(self):
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
             make_db(ws, "real")
             gate = preflight._check_dataset(preflight._dataset_info(ws))
             self.assertEqual(gate["status"], preflight.WARN)
             self.assertIn("last_ingest_at", gate["message"])
+            self.assertTrue(gate["blocks_analysis"])
 
 
 class TestCapabilityAndSafetyGates(unittest.TestCase):
@@ -214,7 +224,7 @@ class TestDocsGate(unittest.TestCase):
             ws = Path(tmp)
             self._write_code(ws)
             write(ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md", "`tool_a`\n`product-os cmd_a`\n")
-            gate = preflight._check_docs(ws)
+            gate = preflight._check_docs(ws, pkg_dir=ws / "src" / "product_os")
             self.assertEqual(gate["status"], preflight.FAIL)
             self.assertEqual(gate["details"]["missing_tools"], ["tool_b"])
 
@@ -223,7 +233,7 @@ class TestDocsGate(unittest.TestCase):
             ws = Path(tmp)
             self._write_code(ws)
             write(ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md", "`tool_a` `tool_b_extra` `product-os cmd_a`\n")
-            gate = preflight._check_docs(ws)
+            gate = preflight._check_docs(ws, pkg_dir=ws / "src" / "product_os")
             self.assertEqual(gate["status"], preflight.FAIL)
             self.assertEqual(gate["details"]["missing_tools"], ["tool_b"])
 
@@ -233,17 +243,31 @@ class TestDocsGate(unittest.TestCase):
             self._write_code(ws)
             write(ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md", "`tool_a` `tool_b` `product-os cmd_a`\n")
             write(ws / "README.md", "Product OS exposes 2 MCP tools.\n")
-            gate = preflight._check_docs(ws)
+            gate = preflight._check_docs(ws, pkg_dir=ws / "src" / "product_os")
             self.assertEqual(gate["status"], preflight.PASS)
 
-    def test_readme_count_mismatch_warns(self):
+    def test_extra_indexed_tool_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            self._write_code(ws)
+            write(
+                ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md",
+                "## MCP tools (3)\n\n| Tool | Mục đích |\n|---|---|\n"
+                "| `tool_a` | x |\n| `tool_b` | x |\n| `tool_ghost` | x |\n\n"
+                "## CLI commands (1)\n\n| Lệnh | Mục đích |\n|---|---|\n| `product-os cmd_a` | x |\n",
+            )
+            gate = preflight._check_docs(ws, pkg_dir=ws / "src" / "product_os")
+            self.assertEqual(gate["status"], preflight.FAIL)
+            self.assertEqual(gate["details"]["extra_tools"], ["tool_ghost"])
+
+    def test_readme_count_mismatch_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
             self._write_code(ws)
             write(ws / "00_HARNESS_CORE" / "FAST_ROUTING_INDEX.md", "`tool_a` `tool_b` `product-os cmd_a`\n")
             write(ws / "README.md", "Product OS exposes 1 MCP tools.\n")
-            gate = preflight._check_docs(ws)
-            self.assertEqual(gate["status"], preflight.WARN)
+            gate = preflight._check_docs(ws, pkg_dir=ws / "src" / "product_os")
+            self.assertEqual(gate["status"], preflight.FAIL)
 
 
 class TestFreshnessGate(unittest.TestCase):

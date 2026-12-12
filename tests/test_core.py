@@ -51,6 +51,8 @@ except SystemExit:
     sys.modules["mcp.server.fastmcp"] = fastmcp_mod
     from product_os import mcp_server  # noqa: E402
 
+from agent_helpers import call_gated_write as _call_gated  # noqa: E402
+
 
 class TestScanDiff(unittest.TestCase):
     def test_cross_site_diff_is_ignored(self):
@@ -181,7 +183,7 @@ class TestMcpServer(unittest.TestCase):
         self.assertEqual(status["project"], "TestProj")
         self.assertEqual(status["dataset_mode"], "real")
 
-        created = mcp_server.log_decision(
+        created = _call_gated(mcp_server.log_decision,
             decision_name="Add pricing FAQ",
             metric_name="cvr",
             baseline_val=1.5,

@@ -12,6 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from product_os import mcp_server, memory  # noqa: E402
+from agent_helpers import call_gated_write as _call_gated  # noqa: E402
 
 
 class TestHybridMemory(unittest.TestCase):
@@ -42,7 +43,7 @@ class TestHybridMemory(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_insight_decision_graph_and_supersedes(self):
-        ins = mcp_server.log_insight(
+        ins = _call_gated(mcp_server.log_insight,
             pain_point="Khách hàng bỏ giỏ hàng vì phí ship hiện ở bước cuối",
             source="interview",
             segment="new_buyer",
@@ -52,7 +53,7 @@ class TestHybridMemory(unittest.TestCase):
         )
         self.assertEqual(ins["feature_key"], "checkout")
 
-        d1 = mcp_server.log_decision(
+        d1 = _call_gated(mcp_server.log_decision,
             decision_name="Hiển thị ước tính phí ship ngay tại trang giỏ hàng",
             metric_name="checkout_cvr",
             baseline_val=2.0,
@@ -70,7 +71,7 @@ class TestHybridMemory(unittest.TestCase):
         self.assertIn((f"decision:{d1['id']}", "ADDRESSES", f"insight:{ins['id']}"), rel_triples)
         self.assertIn((f"insight:{ins['id']}", "AFFECTS", "feature:checkout"), rel_triples)
 
-        d2 = mcp_server.log_decision(
+        d2 = _call_gated(mcp_server.log_decision,
             decision_name="Miễn phí ship cho đơn từ 300k thay vì chỉ báo giá sớm",
             metric_name="checkout_cvr",
             baseline_val=2.2,
@@ -106,7 +107,7 @@ class TestHybridMemory(unittest.TestCase):
         self.assertEqual(empty_res["seeds"], [])
         self.assertIn("message", empty_res)
 
-        d1 = mcp_server.log_decision(
+        d1 = _call_gated(mcp_server.log_decision,
             decision_name="Rút gọn form đăng ký còn 2 trường",
             metric_name="signup_cvr",
             baseline_val=10.0,

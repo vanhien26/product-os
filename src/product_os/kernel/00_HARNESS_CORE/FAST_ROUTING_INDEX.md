@@ -87,12 +87,21 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | **Preflight trước khi phân tích** | `product-os agent-check` / `scripts/agent_check.py` | Chạy 11 cổng: context, dataset, MCP, CLI, eval routing, freshness, capability, safety, evidence, docs, skills. `analysis_allowed=false` thì dừng, không kết luận số liệu. |
 | **MCP server (agent "Product OS")** | `product-os mcp` | Stdio MCP server expose tools query + command (audit_seo, check_funnel, draft_prd), xem bảng MCP bên dưới. |
 
-## MCP tools (27)
+## MCP tools (44)
 
 | Tool | Mục đích |
 |---|---|
 | `agent_preflight` | Chạy toàn bộ cổng chặn và trả `ready`, `analysis_allowed`, `llm_allowed`, `gates`. Gọi trước mọi phân tích. |
+| `daily_ops_check` | Vận hành đầu ngày xuyên kênh (read-only): ads spend/CPA kỳ này so kỳ trước, search clicks, quyết định quá hạn, approval chờ duyệt. |
+| `list_projects` | Portfolio nhiều dự án: workspace con kèm dataset, quyết định mở/quá hạn và sức khỏe Knowledge Base từng dự án. |
+| `propose_change_set` | Tạo đề xuất thay đổi ads (chưa áp dụng), chặn ngân sách lệch quá 20%. |
+| `preview_change_set` | Xem trước thay đổi before/after của một đề xuất. |
+| `apply_change_set` | Áp dụng change set sau phê duyệt của người thật, mặc định dry-run, live fail-closed. |
+| `rollback_change_set` | Tạo bản đảo ngược cho change set đã áp dụng, vẫn cần duyệt riêng. |
 | `get_session_context` | Gói ngữ cảnh khởi động 1 lần gọi: template/instance, dataset, decisions, web health, preflight. |
+| `audit_seo` | Audit brief tổng hợp từ dữ liệu hiện có: technical, index coverage, CWV. |
+| `check_funnel` | Funnel health per feature: visits -> conversions, điểm rớt CVR. |
+| `draft_prd` | Trả PRD master template + hướng dẫn điền. |
 | `product_os_status` | Tổng quan nhanh: project, dataset mode, số dòng các bảng, ingest gần nhất. |
 | `check_dataset` | Sức khỏe dataset: mode (empty/sample/real), độ mới ingest, cảnh báo. |
 | `query_funnel` | Số liệu funnel theo ngày. `feature_id` để trống = tất cả features. |
@@ -126,7 +135,7 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | `query_index_coverage` | Tổng quan Index Coverage mới nhất từ `fact_index_daily`. |
 | `get_web_health_summary` | Tóm tắt web_scan.json và cwv.json trong reports/. |
 
-## CLI commands (25)
+## CLI commands (31)
 
 | Lệnh | Mục đích |
 |---|---|
@@ -153,5 +162,11 @@ Khi cần tìm thông tin hoặc giải quyết một bài toán cụ thể, tra
 | `product-os secrets` | Quản lý secret vault cục bộ. |
 | `product-os context` | In JSON ngữ cảnh khởi động gọn, gồm preflight. |
 | `product-os agent-check` | Preflight các cổng trước khi phân tích hoặc gọi LLM. |
+| `product-os daily-check` | Vận hành đầu ngày: Web/Search + Ads + quyết định quá hạn + approval chờ duyệt (read-only). |
+| `product-os approvals` | Hàng đợi phê duyệt của người thật ngoài MCP: list / approve / reject với --by. |
+| `product-os projects` | Portfolio nhiều dự án dưới thư mục gốc: dataset, quyết định, Knowledge Base từng dự án. |
+| `product-os changes` | Mặt phẳng thực thi thay đổi ads: propose, list, preview, apply sau phê duyệt, rollback. |
 | `product-os eval-routes` | Kiểm tra golden set và scorecard route LLM. |
+| `product-os seo-impact` | Báo cáo SEO gắn business impact: keyword->revenue, backlink new/lost, SERP gap, glossary metric. |
+| `product-os ui` | Chạy dashboard web local (UI app) để khám phá dữ liệu và tính năng. |
 | `product-os mcp` | Chạy MCP server stdio. |
